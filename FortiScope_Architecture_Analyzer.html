@@ -1,0 +1,1997 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FortiScope — Reconstruction d'architecture FortiGate</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.28.1/cytoscape.min.js"></script>
+<style>
+:root{
+  --void:#0A0E14;
+  --panel:#111620;
+  --panel-raised:#161C28;
+  --panel-hi:#1D2432;
+  --hair:#242C3B;
+  --hair-soft:#1A202C;
+  --text:#E8EBF2;
+  --muted:#8892A6;
+  --dim:#5B647A;
+  --signal:#3FD0C9;
+  --signal-dim:#1F5C57;
+  --warn:#E8A33D;
+  --crit:#E85D5D;
+  --ok:#5FBF77;
+  --vdom-1:#5B8DEF;
+  --vdom-2:#3FD0C9;
+  --vdom-3:#B98AE8;
+  --vdom-4:#E8A33D;
+  --vdom-5:#E85D8D;
+  --font-display:'Space Grotesk',sans-serif;
+  --font-body:'Inter',sans-serif;
+  --font-mono:'JetBrains Mono',monospace;
+}
+[data-theme="light"]{
+  --void:#EEF1F6;
+  --panel:#FFFFFF;
+  --panel-raised:#F6F8FB;
+  --panel-hi:#EBEFF5;
+  --hair:#D9DFEA;
+  --hair-soft:#E5E9F1;
+  --text:#151B27;
+  --muted:#5A6478;
+  --dim:#8A93A6;
+  --signal:#0E9A91;
+  --signal-dim:#CFEFEC;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;height:100%;background:var(--void);color:var(--text);font-family:var(--font-body);}
+body{overflow:hidden;}
+::-webkit-scrollbar{width:9px;height:9px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:var(--hair);border-radius:5px;}
+::-webkit-scrollbar-thumb:hover{background:var(--dim);}
+
+#shell{display:flex;flex-direction:column;height:100vh;}
+
+/* ===== TOPBAR ===== */
+#topbar{
+  height:56px;min-height:56px;display:flex;align-items:center;gap:16px;
+  padding:0 16px;background:var(--panel);border-bottom:1px solid var(--hair);
+  z-index:50;
+}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--font-display);font-weight:700;font-size:16px;letter-spacing:0.2px;white-space:nowrap;}
+.brand .mark{width:26px;height:26px;position:relative;flex:none;}
+.brand .mark svg{width:100%;height:100%;}
+.brand .sub{font-family:var(--font-mono);font-size:10px;font-weight:400;color:var(--muted);letter-spacing:0.5px;text-transform:uppercase;margin-left:2px;}
+
+.topbar-search{flex:1;max-width:520px;position:relative;}
+.topbar-search input{
+  width:100%;background:var(--panel-raised);border:1px solid var(--hair);color:var(--text);
+  border-radius:8px;padding:8px 12px 8px 34px;font-size:13px;font-family:var(--font-body);outline:none;
+  transition:border-color .15s;
+}
+.topbar-search input:focus{border-color:var(--signal);}
+.topbar-search .ic{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--dim);font-size:13px;pointer-events:none;}
+#search-results{
+  position:absolute;top:38px;left:0;right:0;background:var(--panel-raised);border:1px solid var(--hair);
+  border-radius:8px;max-height:360px;overflow-y:auto;display:none;box-shadow:0 12px 32px rgba(0,0,0,.4);z-index:80;
+}
+[data-theme="light"] #search-results{box-shadow:0 12px 32px rgba(20,30,50,.15);}
+#search-results.show{display:block;}
+.sr-item{padding:9px 12px;border-bottom:1px solid var(--hair-soft);cursor:pointer;font-size:12.5px;}
+.sr-item:hover{background:var(--panel-hi);}
+.sr-item:last-child{border-bottom:none;}
+.sr-type{display:inline-block;font-family:var(--font-mono);font-size:9px;padding:1px 6px;border-radius:4px;margin-right:8px;text-transform:uppercase;letter-spacing:.4px;background:var(--panel-hi);color:var(--signal);}
+.sr-meta{color:var(--muted);font-size:11px;margin-top:2px;}
+
+.top-actions{display:flex;align-items:center;gap:8px;margin-left:auto;}
+.btn{
+  background:var(--panel-raised);border:1px solid var(--hair);color:var(--text);border-radius:7px;
+  padding:7px 12px;font-size:12.5px;font-family:var(--font-body);font-weight:500;cursor:pointer;
+  display:flex;align-items:center;gap:6px;transition:all .12s;white-space:nowrap;
+}
+.btn:hover{border-color:var(--signal);color:var(--signal);}
+.btn.primary{background:var(--signal);border-color:var(--signal);color:#062825;font-weight:600;}
+.btn.primary:hover{filter:brightness(1.08);color:#062825;}
+.btn.ghost{background:transparent;}
+.btn.icon-only{padding:7px 9px;}
+.btn:disabled{opacity:.4;cursor:not-allowed;}
+
+/* ===== LAYOUT ===== */
+#layout{flex:1;display:flex;min-height:0;}
+#sidebar{
+  width:270px;min-width:270px;background:var(--panel);border-right:1px solid var(--hair);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.sidebar-section{border-bottom:1px solid var(--hair-soft);}
+.sidebar-head{
+  padding:10px 14px;font-family:var(--font-mono);font-size:10px;font-weight:600;letter-spacing:1px;
+  text-transform:uppercase;color:var(--muted);display:flex;align-items:center;justify-content:space-between;
+}
+.spine{padding:4px 10px 12px;}
+.spine-item{
+  display:flex;align-items:center;gap:9px;padding:6px 8px;border-radius:6px;cursor:pointer;font-size:12px;
+  color:var(--muted);position:relative;transition:background .12s;
+}
+.spine-item:hover{background:var(--panel-raised);color:var(--text);}
+.spine-item.active{background:var(--signal-dim);color:var(--signal);font-weight:600;}
+.spine-dot{width:7px;height:7px;border-radius:50%;background:var(--dim);flex:none;}
+.spine-item.active .spine-dot{background:var(--signal);}
+.spine-line{position:absolute;left:15.5px;top:26px;width:1px;height:12px;background:var(--hair);}
+
+#vdom-tree{flex:1;overflow-y:auto;padding:6px 8px 16px;}
+.vdom-block{margin-bottom:6px;border-radius:8px;overflow:hidden;border:1px solid var(--hair-soft);}
+.vdom-title{
+  display:flex;align-items:center;gap:8px;padding:9px 10px;cursor:pointer;font-size:12.5px;font-weight:600;
+  background:var(--panel-raised);
+}
+.vdom-swatch{width:9px;height:9px;border-radius:3px;flex:none;}
+.vdom-count{margin-left:auto;font-family:var(--font-mono);font-size:10px;color:var(--muted);font-weight:400;}
+.vdom-body{padding:2px 0 6px;display:none;}
+.vdom-body.open{display:block;}
+.vdom-row{
+  display:flex;align-items:center;justify-content:space-between;padding:5px 10px 5px 26px;font-size:11.5px;
+  color:var(--muted);cursor:pointer;
+}
+.vdom-row:hover{color:var(--text);}
+.vdom-row .n{font-family:var(--font-mono);color:var(--dim);}
+
+/* ===== MAIN ===== */
+#main{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--void);}
+#viewtabs{
+  display:flex;align-items:center;gap:2px;padding:8px 14px 0;background:var(--panel);border-bottom:1px solid var(--hair);
+}
+.vtab{
+  padding:9px 14px;font-size:12.5px;font-weight:500;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;
+  font-family:var(--font-body);
+}
+.vtab:hover{color:var(--text);}
+.vtab.active{color:var(--signal);border-bottom-color:var(--signal);}
+.vtab-spacer{flex:1;}
+.vdom-select{
+  background:var(--panel-raised);border:1px solid var(--hair);color:var(--text);border-radius:6px;
+  padding:5px 8px;font-size:11.5px;font-family:var(--font-body);margin:0 0 6px;
+}
+
+#canvas-wrap{flex:1;position:relative;min-height:0;}
+#cy{position:absolute;inset:0;}
+.empty-state{
+  position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--muted);
+}
+.empty-state svg{width:64px;height:64px;opacity:.35;}
+.empty-state .t{font-family:var(--font-display);font-size:16px;color:var(--text);}
+.empty-state .s{font-size:12.5px;max-width:360px;text-align:center;line-height:1.5;}
+
+.legend{
+  position:absolute;bottom:14px;left:14px;background:var(--panel);border:1px solid var(--hair);border-radius:8px;
+  padding:8px 10px;font-size:10.5px;color:var(--muted);display:flex;flex-direction:column;gap:5px;z-index:10;
+  max-width:190px;
+}
+.legend-item{display:flex;align-items:center;gap:7px;}
+.legend-swatch{width:10px;height:10px;border-radius:3px;flex:none;}
+
+.zoom-controls{position:absolute;top:14px;right:14px;display:flex;flex-direction:column;gap:4px;z-index:10;}
+.zoom-controls .btn{padding:6px 8px;}
+
+/* ===== DETAILS DRAWER ===== */
+#details-panel{
+  width:340px;min-width:340px;background:var(--panel);border-left:1px solid var(--hair);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+#details-panel.hidden{display:none;}
+.dp-head{padding:14px;border-bottom:1px solid var(--hair);display:flex;align-items:flex-start;gap:10px;}
+.dp-title{font-family:var(--font-display);font-size:15px;font-weight:600;flex:1;line-height:1.3;}
+.dp-badge{font-family:var(--font-mono);font-size:9.5px;padding:2px 7px;border-radius:5px;background:var(--panel-hi);color:var(--signal);text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;}
+.dp-body{flex:1;overflow-y:auto;padding:4px 14px 20px;}
+.dp-field{padding:9px 0;border-bottom:1px solid var(--hair-soft);}
+.dp-field:last-child{border-bottom:none;}
+.dp-label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px;font-family:var(--font-mono);}
+.dp-value{font-size:12.5px;font-family:var(--font-mono);word-break:break-word;line-height:1.5;}
+.dp-value.wrap{font-family:var(--font-body);}
+.chip{display:inline-block;background:var(--panel-hi);border-radius:5px;padding:2px 7px;margin:2px 3px 2px 0;font-size:11px;font-family:var(--font-mono);}
+.chip.crit{background:rgba(232,93,93,.15);color:var(--crit);}
+.chip.warn{background:rgba(232,163,61,.15);color:var(--warn);}
+.chip.ok{background:rgba(95,191,119,.15);color:var(--ok);}
+
+/* ===== BOTTOM DRAWER ===== */
+#bottom-drawer{
+  height:280px;min-height:60px;background:var(--panel);border-top:1px solid var(--hair);
+  display:flex;flex-direction:column;transition:height .15s;
+}
+#bottom-drawer.collapsed{height:40px;}
+.bd-tabs{display:flex;align-items:center;height:40px;min-height:40px;padding:0 10px;border-bottom:1px solid var(--hair-soft);gap:2px;}
+.bd-tab{padding:8px 12px;font-size:12px;font-weight:500;color:var(--muted);cursor:pointer;border-radius:6px 6px 0 0;}
+.bd-tab.active{color:var(--signal);background:var(--panel-raised);}
+.bd-tab .cnt{font-family:var(--font-mono);font-size:9.5px;color:var(--dim);margin-left:5px;}
+.bd-spacer{flex:1;}
+.bd-body{flex:1;overflow:auto;display:none;}
+#bottom-drawer.collapsed .bd-body{display:none;}
+
+table.dt{width:100%;border-collapse:collapse;font-size:11.5px;}
+table.dt thead th{
+  position:sticky;top:0;background:var(--panel);text-align:left;padding:8px 10px;font-family:var(--font-mono);
+  font-size:9.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);border-bottom:1px solid var(--hair);
+  cursor:pointer;white-space:nowrap;
+}
+table.dt tbody td{padding:7px 10px;border-bottom:1px solid var(--hair-soft);vertical-align:top;}
+table.dt tbody tr:hover{background:var(--panel-raised);cursor:pointer;}
+.mono{font-family:var(--font-mono);}
+.tag{display:inline-block;padding:1px 6px;border-radius:4px;font-size:10px;font-family:var(--font-mono);}
+.tag.accept{background:rgba(95,191,119,.15);color:var(--ok);}
+.tag.deny{background:rgba(232,93,93,.15);color:var(--crit);}
+.tag.disabled{background:var(--panel-hi);color:var(--dim);}
+
+.dt-toolbar{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--hair-soft);flex-wrap:wrap;}
+.dt-toolbar input, .dt-toolbar select{
+  background:var(--panel-raised);border:1px solid var(--hair);color:var(--text);border-radius:6px;
+  padding:5px 9px;font-size:11.5px;font-family:var(--font-body);
+}
+.dt-toolbar .count{margin-left:auto;font-size:11px;color:var(--muted);font-family:var(--font-mono);}
+
+.finding-row{display:flex;gap:10px;padding:10px 14px;border-bottom:1px solid var(--hair-soft);align-items:flex-start;}
+.finding-sev{width:8px;height:8px;border-radius:50%;margin-top:5px;flex:none;}
+.finding-sev.crit{background:var(--crit);}
+.finding-sev.warn{background:var(--warn);}
+.finding-sev.info{background:var(--signal);}
+.finding-body{flex:1;}
+.finding-title{font-size:12.5px;font-weight:600;}
+.finding-desc{font-size:11.5px;color:var(--muted);margin-top:2px;line-height:1.5;}
+.finding-count{font-family:var(--font-mono);font-size:10.5px;color:var(--muted);background:var(--panel-hi);border-radius:5px;padding:2px 8px;flex:none;}
+
+/* ===== DASHBOARD ===== */
+#dashboard{position:absolute;inset:0;overflow-y:auto;padding:22px;display:none;}
+#dashboard.show{display:block;}
+.kpi-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:20px;}
+.kpi-card{background:var(--panel);border:1px solid var(--hair);border-radius:10px;padding:14px 14px 12px;}
+.kpi-num{font-family:var(--font-display);font-size:26px;font-weight:700;line-height:1;}
+.kpi-label{font-size:10.5px;color:var(--muted);margin-top:6px;text-transform:uppercase;letter-spacing:.4px;font-family:var(--font-mono);}
+.kpi-card.crit .kpi-num{color:var(--crit);}
+.kpi-card.warn .kpi-num{color:var(--warn);}
+.dash-grid{display:grid;grid-template-columns:1.3fr 1fr;gap:14px;}
+.dash-panel{background:var(--panel);border:1px solid var(--hair);border-radius:10px;padding:16px;}
+.dash-panel h3{font-family:var(--font-display);font-size:13.5px;margin:0 0 12px;font-weight:600;}
+.bar-row{display:flex;align-items:center;gap:10px;margin-bottom:9px;}
+.bar-label{width:130px;font-size:11.5px;color:var(--muted);font-family:var(--font-mono);flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.bar-track{flex:1;height:8px;background:var(--panel-hi);border-radius:4px;overflow:hidden;}
+.bar-fill{height:100%;background:var(--signal);border-radius:4px;}
+.bar-val{width:32px;text-align:right;font-family:var(--font-mono);font-size:11px;color:var(--muted);flex:none;}
+
+/* ===== UPLOAD MODAL ===== */
+#modal-overlay{
+  position:fixed;inset:0;background:rgba(4,6,10,.7);display:none;align-items:center;justify-content:center;z-index:200;
+}
+#modal-overlay.show{display:flex;}
+#upload-modal{width:640px;max-width:92vw;background:var(--panel);border:1px solid var(--hair);border-radius:14px;padding:26px;}
+#upload-modal h2{font-family:var(--font-display);font-size:19px;margin:0 0 6px;}
+#upload-modal p.desc{color:var(--muted);font-size:12.5px;margin:0 0 18px;line-height:1.5;}
+.drop-zone{
+  border:1.5px dashed var(--hair);border-radius:10px;padding:28px;text-align:center;cursor:pointer;
+  transition:border-color .15s,background .15s;margin-bottom:14px;
+}
+.drop-zone:hover, .drop-zone.drag{border-color:var(--signal);background:var(--signal-dim);}
+.drop-zone .t{font-size:13px;font-weight:500;margin-bottom:4px;}
+.drop-zone .s{font-size:11.5px;color:var(--muted);}
+#paste-area{
+  width:100%;height:130px;background:var(--panel-raised);border:1px solid var(--hair);color:var(--text);
+  border-radius:8px;padding:10px;font-family:var(--font-mono);font-size:11.5px;resize:vertical;outline:none;
+}
+#paste-area:focus{border-color:var(--signal);}
+.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;}
+.sample-note{font-size:11px;color:var(--dim);margin-top:10px;}
+.sample-note a{color:var(--signal);cursor:pointer;text-decoration:underline;}
+
+/* toast */
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--panel-hi);border:1px solid var(--hair);
+  padding:10px 18px;border-radius:8px;font-size:12.5px;z-index:300;display:none;box-shadow:0 8px 24px rgba(0,0,0,.4);}
+#toast.show{display:block;}
+
+.hidden{display:none !important;}
+</style>
+</head>
+<body data-theme="dark">
+<div id="shell">
+
+  <!-- TOPBAR -->
+  <div id="topbar">
+    <div class="brand">
+      <span class="mark"><svg viewBox="0 0 32 32" fill="none"><path d="M16 2 L28 8 V17 C28 24 22 29 16 30 C10 29 4 24 4 17 V8 Z" stroke="var(--signal)" stroke-width="1.6"/><path d="M16 8 L22 11 V17 C22 21 19.5 24 16 25 C12.5 24 10 21 10 17 V11 Z" fill="var(--signal-dim)" stroke="var(--signal)" stroke-width="1.2"/><circle cx="16" cy="16.5" r="2.6" fill="var(--signal)"/></svg></span>
+      FortiScope <span class="sub">Architecture Reconstruction</span>
+    </div>
+    <div class="topbar-search">
+      <span class="ic">⌕</span>
+      <input id="global-search" placeholder="Rechercher une IP, policy, objet, service, VIP, interface, zone, VDOM…" autocomplete="off">
+      <div id="search-results"></div>
+    </div>
+    <div class="top-actions">
+      <button class="btn" id="btn-dashboard-toggle">Dashboard</button>
+      <button class="btn icon-only" id="btn-theme" title="Basculer thème clair/sombre">☾</button>
+      <div style="position:relative;">
+        <button class="btn" id="btn-export">Exporter ▾</button>
+        <div id="export-menu" style="display:none;position:absolute;right:0;top:38px;background:var(--panel-raised);border:1px solid var(--hair);border-radius:8px;min-width:190px;z-index:90;box-shadow:0 12px 32px rgba(0,0,0,.4);">
+          <div class="vdom-row" data-exp="json" style="padding:9px 12px;">Configuration (JSON)</div>
+          <div class="vdom-row" data-exp="csv-policies" style="padding:9px 12px;">Policies (CSV)</div>
+          <div class="vdom-row" data-exp="csv-objects" style="padding:9px 12px;">Objets (CSV)</div>
+          <div class="vdom-row" data-exp="csv-findings" style="padding:9px 12px;">Findings d'audit (CSV)</div>
+          <div class="vdom-row" data-exp="mermaid" style="padding:9px 12px;">Diagramme (Mermaid)</div>
+          <div class="vdom-row" data-exp="png" style="padding:9px 12px;">Vue graphique (PNG)</div>
+          <div class="vdom-row" data-exp="report" style="padding:9px 12px;">Rapport d'audit (HTML imprimable)</div>
+        </div>
+      </div>
+      <button class="btn primary" id="btn-upload">Charger une configuration</button>
+    </div>
+  </div>
+
+  <!-- LAYOUT -->
+  <div id="layout">
+    <!-- SIDEBAR -->
+    <div id="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-head">Chaîne de reconstruction</div>
+        <div class="spine" id="spine-list"></div>
+      </div>
+      <div class="sidebar-section" style="flex:1;display:flex;flex-direction:column;min-height:0;border-bottom:none;">
+        <div class="sidebar-head">VDOM &amp; objets<span id="vdom-total-count" class="vdom-count"></span></div>
+        <div id="vdom-tree"><div class="empty-state" style="position:static;padding:30px 14px;"><div class="s">Aucune configuration chargée.</div></div></div>
+      </div>
+    </div>
+
+    <!-- MAIN -->
+    <div id="main">
+      <div id="viewtabs">
+        <div class="vtab active" data-view="global">Vue globale</div>
+        <div class="vtab" data-view="network">Vue réseau</div>
+        <div class="vtab" data-view="policies">Vue des politiques</div>
+        <div class="vtab" data-view="nat">Vue NAT</div>
+        <div class="vtab" data-view="flows">Analyse de flux</div>
+        <div class="vtab" data-view="vdom">Vue par VDOM</div>
+        <div class="vtab-spacer"></div>
+        <select id="vdom-picker" class="vdom-select hidden"></select>
+      </div>
+      <div id="canvas-wrap">
+        <div id="cy"></div>
+        <div class="empty-state" id="empty-msg">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M12 2 L21 6 V12 C21 17 17 21 12 22 C7 21 3 17 3 12 V6 Z"/><path d="M9 12 L11 14 L15 9"/></svg>
+          <div class="t">Aucune architecture à afficher</div>
+          <div class="s">Chargez un fichier de configuration FortiGate (show full-configuration) pour reconstruire automatiquement les VDOM, zones, interfaces, politiques et flux réseau.</div>
+          <button class="btn primary" onclick="document.getElementById('btn-upload').click()">Charger une configuration</button>
+        </div>
+        <div class="legend hidden" id="legend"></div>
+        <div class="zoom-controls hidden" id="zoom-controls">
+          <button class="btn icon-only" id="zoom-in">+</button>
+          <button class="btn icon-only" id="zoom-fit">⤢</button>
+          <button class="btn icon-only" id="zoom-out">–</button>
+        </div>
+        <div id="dashboard"></div>
+      </div>
+
+      <!-- BOTTOM DRAWER -->
+      <div id="bottom-drawer">
+        <div class="bd-tabs">
+          <div class="bd-tab active" data-bd="policies">Politiques <span class="cnt" id="cnt-policies"></span></div>
+          <div class="bd-tab" data-bd="findings">Findings d'audit <span class="cnt" id="cnt-findings"></span></div>
+          <div class="bd-tab" data-bd="objects">Objets <span class="cnt" id="cnt-objects"></span></div>
+          <div class="bd-spacer"></div>
+          <button class="btn icon-only" id="bd-toggle" title="Réduire / agrandir">▾</button>
+        </div>
+        <div class="bd-body" id="bd-policies" style="display:block;">
+          <div class="dt-toolbar">
+            <input id="pol-filter-text" placeholder="Filtrer (nom, IP, service…)" style="width:220px;">
+            <select id="pol-filter-vdom"><option value="">Tous les VDOM</option></select>
+            <select id="pol-filter-action"><option value="">Toute action</option><option value="accept">Accept</option><option value="deny">Deny</option></select>
+            <select id="pol-filter-status"><option value="">Tout statut</option><option value="enable">Activé</option><option value="disable">Désactivé</option></select>
+            <span class="count" id="pol-count"></span>
+          </div>
+          <div style="overflow:auto;height:calc(100% - 39px);"><table class="dt" id="policy-table"></table></div>
+        </div>
+        <div class="bd-body" id="bd-findings"><div id="findings-list"></div></div>
+        <div class="bd-body" id="bd-objects">
+          <div class="dt-toolbar">
+            <select id="obj-type-filter">
+              <option value="addresses">Address Objects</option>
+              <option value="addrgrps">Address Groups</option>
+              <option value="services">Services</option>
+              <option value="servicegrps">Service Groups</option>
+              <option value="vips">VIP</option>
+              <option value="ippools">IP Pools</option>
+              <option value="routes">Routes statiques</option>
+              <option value="interfaces">Interfaces</option>
+              <option value="zones">Zones</option>
+            </select>
+            <input id="obj-filter-text" placeholder="Filtrer…" style="width:200px;">
+            <span class="count" id="obj-count"></span>
+          </div>
+          <div style="overflow:auto;height:calc(100% - 39px);"><table class="dt" id="object-table"></table></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DETAILS PANEL -->
+    <div id="details-panel" class="hidden">
+      <div class="dp-head">
+        <div style="flex:1;">
+          <span class="dp-badge" id="dp-badge">—</span>
+          <div class="dp-title" id="dp-title" style="margin-top:6px;">Sélectionnez un élément</div>
+        </div>
+        <button class="btn icon-only ghost" id="dp-close">✕</button>
+      </div>
+      <div class="dp-body" id="dp-body"><div style="color:var(--muted);font-size:12px;padding:16px 0;">Cliquez sur un nœud du graphe, une ligne de politique ou un objet pour afficher ses détails ici.</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- UPLOAD MODAL -->
+<div id="modal-overlay">
+  <div id="upload-modal">
+    <h2>Charger une configuration FortiGate</h2>
+    <p class="desc">Déposez un ou plusieurs fichiers "show full-configuration" / backup .conf, ou collez le contenu directement. L'analyse est effectuée entièrement dans votre navigateur — aucune donnée n'est envoyée à un serveur.</p>
+    <div class="drop-zone" id="drop-zone">
+      <div class="t">Glissez-déposez vos fichiers .conf ici</div>
+      <div class="s">ou cliquez pour parcourir (.conf, .txt)</div>
+      <input type="file" id="file-input" multiple accept=".conf,.txt,text/plain" style="display:none;">
+    </div>
+    <textarea id="paste-area" placeholder="…ou collez ici le contenu de 'show full-configuration'"></textarea>
+    <div class="sample-note">Besoin de tester l'outil ? <a id="load-sample">Charger une configuration d'exemple (3 VDOM)</a></div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="modal-cancel">Annuler</button>
+      <button class="btn primary" id="modal-parse">Analyser la configuration</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+/* =========================================================================================
+   FORTISCOPE — FortiGate Configuration Parser, Analysis & Visualization Engine
+   ========================================================================================= */
+
+/* ---------- Utilities ---------- */
+function tokenizeLine(line){
+  // splits a config line into tokens, respecting double-quoted strings
+  const tokens = [];
+  let i=0, n=line.length;
+  while(i<n){
+    while(i<n && line[i]===' ') i++;
+    if(i>=n) break;
+    if(line[i]==='"'){
+      let j=i+1, buf='';
+      while(j<n && line[j]!=='"'){ buf+=line[j]; j++; }
+      tokens.push(buf);
+      i=j+1;
+    } else {
+      let j=i;
+      while(j<n && line[j]!==' ') j++;
+      tokens.push(line.substring(i,j));
+      i=j;
+    }
+  }
+  return tokens;
+}
+function toast(msg,ms=2600){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('show');
+  clearTimeout(toast._h);
+  toast._h=setTimeout(()=>t.classList.remove('show'),ms);
+}
+function esc(s){ return (s===undefined||s===null)?'':String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function ipToInt(ip){ const p=ip.split('.').map(Number); if(p.length!==4||p.some(x=>isNaN(x))) return null; return ((p[0]<<24)>>>0)+(p[1]<<16)+(p[2]<<8)+p[3]; }
+function maskToPrefix(mask){
+  if(!mask) return 32;
+  if(mask.indexOf('.')===-1) return parseInt(mask)||32;
+  const i = ipToInt(mask); if(i===null) return 32;
+  let bits=0, m=i>>>0;
+  for(let b=31;b>=0;b--){ if((m>>>b)&1) bits++; else break; }
+  return bits;
+}
+function cidrRange(ip,mask){
+  const ipi = ipToInt(ip); if(ipi===null) return null;
+  const prefix = maskToPrefix(mask);
+  const size = prefix>=32?1:Math.pow(2,32-prefix);
+  const network = prefix===0?0:(ipi & (~(size-1)>>>0))>>>0;
+  return {start:network, end:(network+size-1)>>>0, prefix};
+}
+
+/* ---------- VDOM color palette ---------- */
+const VDOM_COLORS=['var(--vdom-1)','var(--vdom-2)','var(--vdom-3)','var(--vdom-4)','var(--vdom-5)'];
+function vdomColor(name){
+  const idx = STATE.vdomOrder.indexOf(name);
+  return VDOM_COLORS[idx>=0?idx%VDOM_COLORS.length:0];
+}
+
+/* =========================================================================================
+   PARSER
+   ========================================================================================= */
+function newVdom(name){
+  return {
+    name,
+    interfaces:{}, zones:{}, routes:[], policies:[],
+    addresses:{}, addrgrps:{}, services:{}, servicegrps:{},
+    vips:{}, ippools:{}, vpnIpsec:{}, vpnSslPortals:{}, vpnSslSettings:{},
+    sdwan:{enabled:false, members:[], rules:[]},
+  };
+}
+
+function parseFortiConfig(text){
+  const lines = text.split(/\r?\n/);
+  const global = {
+    hostname:null, version:null, serial:null, ha:null, admins:{},
+    dns:null, ntp:null, snmp:null, syslog:null, centralMgmt:null, systemGlobal:null
+  };
+  const vdomsOut = {};
+  const vdomOrder = [];
+  function ensureVdom(name){
+    if(!vdomsOut[name]){ vdomsOut[name]=newVdom(name); vdomOrder.push(name); }
+    return vdomsOut[name];
+  }
+  ensureVdom('root');
+
+  // stack of frames
+  const stack = [{configType:null, vdom:'root', editName:null, editData:null, buffer:{}, path:[]}];
+
+  function currentFrame(){ return stack[stack.length-1]; }
+
+  function commitSingleton(frame){
+    const t = frame.configType, buf = frame.buffer;
+    if(!t || Object.keys(buf).length===0) return;
+    switch(t){
+      case 'system global': global.systemGlobal = buf;
+        if(buf.hostname) global.hostname = buf.hostname[0];
+        break;
+      case 'system dns': global.dns = buf; break;
+      case 'system ntp': global.ntp = buf; break;
+      case 'system snmp sysinfo': global.snmp = buf; break;
+      case 'log syslogd setting': case 'log syslogd2 setting': global.syslog = buf; break;
+      case 'system central-management': global.centralMgmt = buf; break;
+      case 'system ha': global.ha = buf; break;
+      case 'vpn ssl settings': { const v=vdomsOut[frame.vdom]||ensureVdom(frame.vdom); v.vpnSslSettings=buf; break; }
+      default: break;
+    }
+  }
+
+  function commitEntry(frame){
+    const t = frame.configType, name = frame.editName, d = frame.editData;
+    if(!t || name===null || !d) return;
+    const vdomName = (t==='system interface' && d.vdom) ? d.vdom[0] : frame.vdom;
+    const v = vdomsOut[vdomName] || ensureVdom(vdomName);
+    switch(t){
+      case 'system interface': {
+        v.interfaces[name] = {
+          name, alias:(d.alias&&d.alias[0])||'', type:(d.type&&d.type[0])||'physical',
+          ip:d.ip||null, mtu:(d.mtu&&d.mtu[0])||null, status:(d.status&&d.status[0])||'up',
+          role:(d.role&&d.role[0])||'undefined', vlanid:(d.vlanid&&d.vlanid[0])||null,
+          parentInterface:(d.interface&&d.interface[0])||null, vdom:vdomName,
+          description:(d.description&&d.description[0])||'', allowaccess:d.allowaccess||[],
+          member:d.member||null,
+        };
+        break;
+      }
+      case 'system zone': {
+        v.zones[name] = { name, interfaces:d.interface||[], vdom:vdomName, description:(d.description&&d.description[0])||'' };
+        break;
+      }
+      case 'router static': {
+        v.routes.push({ id:name, dst:d.dst||['0.0.0.0','0.0.0.0'], gateway:(d.gateway&&d.gateway[0])||'', device:(d.device&&d.device[0])||'',
+          distance:(d.distance&&d.distance[0])||'10', priority:(d.priority&&d.priority[0])||'0', comment:(d.comment&&d.comment[0])||'', vdom:vdomName });
+        break;
+      }
+      case 'firewall address': {
+        v.addresses[name] = {
+          name, type: d.type?d.type[0]:(d.subnet?'ipmask':(d.fqdn?'fqdn':'ipmask')),
+          subnet:d.subnet||null, fqdn:(d.fqdn&&d.fqdn[0])||null, country:(d.country&&d.country[0])||null,
+          startIp:(d['start-ip']&&d['start-ip'][0])||null, endIp:(d['end-ip']&&d['end-ip'][0])||null,
+          comment:(d.comment&&d.comment[0])||'', vdom:vdomName,
+        };
+        break;
+      }
+      case 'firewall addrgrp': {
+        v.addrgrps[name] = { name, member:d.member||[], comment:(d.comment&&d.comment[0])||'', vdom:vdomName };
+        break;
+      }
+      case 'firewall service custom': {
+        v.services[name] = {
+          name, tcp:(d['tcp-portrange']&&d['tcp-portrange'][0])||null, udp:(d['udp-portrange']&&d['udp-portrange'][0])||null,
+          protocol:(d.protocol&&d.protocol[0])||null, protocolNumber:(d['protocol-number']&&d['protocol-number'][0])||null,
+          icmptype:(d.icmptype&&d.icmptype[0])||null, comment:(d.comment&&d.comment[0])||'', vdom:vdomName,
+        };
+        break;
+      }
+      case 'firewall service group': {
+        v.servicegrps[name] = { name, member:d.member||[], comment:(d.comment&&d.comment[0])||'', vdom:vdomName };
+        break;
+      }
+      case 'firewall vip': {
+        v.vips[name] = {
+          name, extip:(d.extip&&d.extip[0])||'', mappedip:(d.mappedip&&d.mappedip[0])||'',
+          extport:(d.extport&&d.extport[0])||'', mappedport:(d.mappedport&&d.mappedport[0])||'',
+          portforward:(d.portforward&&d.portforward[0])||'disable', protocol:(d.protocol&&d.protocol[0])||'tcp',
+          extintf:(d.extintf&&d.extintf[0])||'any', comment:(d.comment&&d.comment[0])||'', vdom:vdomName,
+        };
+        break;
+      }
+      case 'firewall ippool': {
+        v.ippools[name] = { name, startip:(d.startip&&d.startip[0])||'', endip:(d.endip&&d.endip[0])||'', type:(d.type&&d.type[0])||'overload', vdom:vdomName };
+        break;
+      }
+      case 'firewall policy': {
+        v.policies.push({
+          id:name, name:(d.name&&d.name[0])||('Policy '+name),
+          srcintf:d.srcintf||[], dstintf:d.dstintf||[], srcaddr:d.srcaddr||[], dstaddr:d.dstaddr||[],
+          service:d.service||['ALL'], schedule:(d.schedule&&d.schedule[0])||'always', action:(d.action&&d.action[0])||'deny',
+          status:(d.status&&d.status[0])||'enable', nat:(d.nat&&d.nat[0])||'disable', poolname:d.poolname||[],
+          logtraffic:(d.logtraffic&&d.logtraffic[0])||'disable', comments:(d.comments&&d.comments[0])||'',
+          ips:(d['ips-sensor']&&d['ips-sensor'][0])||null, av:(d['av-profile']&&d['av-profile'][0])||null,
+          webfilter:(d['webfilter-profile']&&d['webfilter-profile'][0])||null, appctrl:(d['application-list']&&d['application-list'][0])||null,
+          dnsfilter:(d['dnsfilter-profile']&&d['dnsfilter-profile'][0])||null, sslssh:(d['ssl-ssh-profile']&&d['ssl-ssh-profile'][0])||null,
+          emailfilter:(d['emailfilter-profile']&&d['emailfilter-profile'][0])||null, utmStatus:(d['utm-status']&&d['utm-status'][0])||'disable',
+          vdom:vdomName,
+        });
+        break;
+      }
+      case 'vpn ipsec phase1-interface': {
+        v.vpnIpsec[name] = { name, interface:(d.interface&&d.interface[0])||'', remoteGw:(d['remote-gw']&&d['remote-gw'][0])||'', proposal:(d.proposal&&d.proposal[0])||'', type:(d.type&&d.type[0])||'static', vdom:vdomName };
+        break;
+      }
+      case 'vpn ssl web portal': { v.vpnSslPortals[name] = { name, ...d, vdom:vdomName }; break; }
+      case 'system admin': {
+        global.admins[name] = { name, accprofile:(d.accprofile&&d.accprofile[0])||'', vdom:(d.vdom&&d.vdom[0])||'all', trusthost:d.trusthost||[] };
+        break;
+      }
+      default: break;
+    }
+  }
+
+  let inSdwan=false, sdwanVdom=null;
+
+  for(let raw of lines){
+    const line = raw.trim();
+    if(!line || line[0]==='#') continue;
+    if(line==='next'){
+      const f = currentFrame();
+      commitEntry(f);
+      f.editName=null; f.editData=null;
+      continue;
+    }
+    if(line==='end'){
+      const f = stack.pop();
+      commitSingleton(f);
+      continue;
+    }
+    if(line.startsWith('config ')){
+      const type = line.substring(7).trim();
+      const parent = currentFrame();
+      const childVdom = (parent.configType==='vdom' && parent.editName) ? parent.editName : parent.vdom;
+      stack.push({configType:type, vdom:childVdom, editName:null, editData:null, buffer:{}, path:[...parent.path,type]});
+      continue;
+    }
+    if(line.startsWith('edit ')){
+      const toks = tokenizeLine(line.substring(5));
+      const name = toks[0];
+      const f = currentFrame();
+      f.editName = name; f.editData = {};
+      if(f.configType==='vdom') ensureVdom(name);
+      continue;
+    }
+    if(line.startsWith('set ')){
+      const toks = tokenizeLine(line.substring(4));
+      const key = toks[0]; const vals = toks.slice(1);
+      const f = currentFrame();
+      if(f.editName!==null) f.editData[key]=vals; else f.buffer[key]=vals;
+      continue;
+    }
+    if(line.startsWith('unset ')) continue;
+    if(line.startsWith('append ')) continue;
+    // else: ignore unknown directives (rename, clone, etc.)
+  }
+
+  // pull hostname/serial from systemGlobal if present
+  if(global.systemGlobal){
+    global.hostname = global.hostname || (global.systemGlobal.hostname && global.systemGlobal.hostname[0]) || null;
+  }
+
+  return { global, vdoms: vdomsOut, vdomOrder };
+}
+
+/* =========================================================================================
+   RESOLUTION + ANALYSIS ENGINE
+   ========================================================================================= */
+function analyzeConfig(parsed){
+  const findings = [];
+  const vdomStats = {};
+
+  for(const vname of parsed.vdomOrder){
+    const v = parsed.vdoms[vname];
+    if(!v) continue;
+    const usedAddr=new Set(), usedAddrgrp=new Set(), usedSvc=new Set(), usedSvcgrp=new Set(),
+          usedVip=new Set(), usedPool=new Set(), usedIntf=new Set(), usedZone=new Set();
+
+    // resolve group membership recursively -> mark all as "used" if group used
+    function markAddr(nameRaw){
+      if(nameRaw==='all'||nameRaw==='ALL') return;
+      if(v.addresses[nameRaw]) usedAddr.add(nameRaw);
+      else if(v.addrgrps[nameRaw]){ usedAddrgrp.add(nameRaw); (v.addrgrps[nameRaw].member||[]).forEach(markAddr); }
+    }
+    function markSvc(nameRaw){
+      if(nameRaw==='ALL'||nameRaw==='ANY') return;
+      if(v.services[nameRaw]) usedSvc.add(nameRaw);
+      else if(v.servicegrps[nameRaw]){ usedSvcgrp.add(nameRaw); (v.servicegrps[nameRaw].member||[]).forEach(markSvc); }
+    }
+
+    const shadowCandidates=[], duplicates=[], anyAny=[], noLog=[], noProfile=[], disabled=[], noIpsSpecific=[];
+    const seenSig = {};
+
+    v.policies.forEach((p,idx)=>{
+      (p.srcintf||[]).forEach(i=>usedIntf.add(i));
+      (p.dstintf||[]).forEach(i=>usedIntf.add(i));
+      (p.srcaddr||[]).forEach(markAddr);
+      (p.dstaddr||[]).forEach(markAddr);
+      (p.service||[]).forEach(markSvc);
+      (p.poolname||[]).forEach(pn=>usedPool.add(pn));
+      if(v.zones[p.srcintf&&p.srcintf[0]]) usedZone.add(p.srcintf[0]);
+      // VIP usage: dstaddr entries that match a VIP name
+      (p.dstaddr||[]).forEach(a=>{ if(v.vips[a]) usedVip.add(a); });
+
+      if(p.status==='disable') disabled.push(p);
+      const srcAny = (p.srcaddr||[]).includes('all');
+      const dstAny = (p.dstaddr||[]).includes('all');
+      const svcAny = (p.service||[]).includes('ALL')||(p.service||[]).includes('ANY');
+      if(srcAny && dstAny) anyAny.push(p);
+      if(p.logtraffic==='disable'||!p.logtraffic) noLog.push(p);
+      if(p.action==='accept' && !p.ips && !p.av && !p.webfilter && !p.appctrl && !p.dnsfilter) noProfile.push(p);
+      if(p.action==='accept' && !p.ips) noIpsSpecific.push(p);
+
+      const sigParts = [ (p.srcintf||[]).slice().sort().join(','), (p.dstintf||[]).slice().sort().join(','),
+        (p.srcaddr||[]).slice().sort().join(','), (p.dstaddr||[]).slice().sort().join(','),
+        (p.service||[]).slice().sort().join(','), p.action ];
+      const sig = sigParts.join('|');
+      if(seenSig[sig]) duplicates.push([seenSig[sig], p]); else seenSig[sig]=p;
+
+      // shadow heuristic: an earlier enabled policy whose src/dst/service are supersets (contains 'all'/'ALL' or exact match)
+      for(let j=0;j<idx;j++){
+        const q = v.policies[j];
+        if(q.status==='disable') continue;
+        if(q===p) continue;
+        const sameDir = JSON.stringify((q.srcintf||[]).slice().sort())===JSON.stringify((p.srcintf||[]).slice().sort()) &&
+                        JSON.stringify((q.dstintf||[]).slice().sort())===JSON.stringify((p.dstintf||[]).slice().sort());
+        if(!sameDir) continue;
+        const srcCovers = (q.srcaddr||[]).includes('all') || JSON.stringify((q.srcaddr||[]).sort())===JSON.stringify((p.srcaddr||[]).sort());
+        const dstCovers = (q.dstaddr||[]).includes('all') || JSON.stringify((q.dstaddr||[]).sort())===JSON.stringify((p.dstaddr||[]).sort());
+        const svcCovers = (q.service||[]).includes('ALL') || JSON.stringify((q.service||[]).sort())===JSON.stringify((p.service||[]).sort());
+        if(srcCovers && dstCovers && svcCovers){ shadowCandidates.push([q,p]); break; }
+      }
+    });
+
+    // unused objects
+    const unusedAddr = Object.keys(v.addresses).filter(n=>!usedAddr.has(n));
+    const unusedAddrgrp = Object.keys(v.addrgrps).filter(n=>!usedAddrgrp.has(n));
+    const unusedSvc = Object.keys(v.services).filter(n=>!usedSvc.has(n));
+    const unusedSvcgrp = Object.keys(v.servicegrps).filter(n=>!usedSvcgrp.has(n));
+    const unusedVip = Object.keys(v.vips).filter(n=>!usedVip.has(n));
+    const unusedPool = Object.keys(v.ippools).filter(n=>!usedPool.has(n));
+    const unusedIntf = Object.keys(v.interfaces).filter(n=>!usedIntf.has(n));
+    const unusedZone = Object.keys(v.zones).filter(n=>!usedZone.has(n) && !(v.zones[n].interfaces||[]).some(i=>usedIntf.has(i)));
+
+    // overlapping subnets (bounded)
+    const subnetObjs = Object.values(v.addresses).filter(a=>a.type==='ipmask' && a.subnet && a.subnet.length===2);
+    const overlaps=[];
+    if(subnetObjs.length<800){
+      for(let i=0;i<subnetObjs.length;i++){
+        const r1 = cidrRange(subnetObjs[i].subnet[0], subnetObjs[i].subnet[1]); if(!r1) continue;
+        for(let j=i+1;j<subnetObjs.length;j++){
+          const r2 = cidrRange(subnetObjs[j].subnet[0], subnetObjs[j].subnet[1]); if(!r2) continue;
+          if(r1.start<=r2.end && r2.start<=r1.end) overlaps.push([subnetObjs[i].name, subnetObjs[j].name]);
+        }
+      }
+    }
+
+    v._analysis = { shadowCandidates, duplicates, anyAny, noLog, noProfile, disabled, noIpsSpecific,
+      unusedAddr, unusedAddrgrp, unusedSvc, unusedSvcgrp, unusedVip, unusedPool, unusedIntf, unusedZone, overlaps };
+
+    vdomStats[vname] = {
+      policies:v.policies.length, interfaces:Object.keys(v.interfaces).length, zones:Object.keys(v.zones).length,
+      vips:Object.keys(v.vips).length, routes:v.routes.length, addresses:Object.keys(v.addresses).length,
+      services:Object.keys(v.services).length,
+    };
+
+    function pushFinding(sev,title,desc,count){ if(count>0) findings.push({sev,title:`[${vname}] ${title}`,desc,count}); }
+    pushFinding('crit','Policies Deny/Accept en shadow (jamais atteintes)','Une règle précédente couvre entièrement la source, la destination et le service de cette règle : elle ne sera jamais évaluée.', shadowCandidates.length);
+    pushFinding('warn','Policies dupliquées','Règles strictement identiques (source, destination, service, action) sous des ID différents.', duplicates.length);
+    pushFinding('crit','Policies ANY → ANY','Règles autorisant toute source vers toute destination — surface d\'attaque maximale.', anyAny.length);
+    pushFinding('warn','Policies sans journalisation (log)','Ces règles ne loggent pas le trafic — traçabilité compromise pour l\'audit.', noLog.length);
+    pushFinding('warn','Policies accept sans profil de sécurité','Aucun profil IPS, antivirus, web filter ou contrôle applicatif appliqué.', noProfile.length);
+    pushFinding('info','Policies accept sans IPS','Le profil IPS n\'est pas appliqué sur ces règles.', noIpsSpecific.length);
+    pushFinding('info','Policies désactivées','Règles présentes mais désactivées — à nettoyer ou documenter.', disabled.length);
+    pushFinding('info','Objets adresse inutilisés', 'Non référencés dans une policy, directement ou via un groupe.', unusedAddr.length);
+    pushFinding('info','Groupes d\'adresses inutilisés','Non référencés dans une policy.', unusedAddrgrp.length);
+    pushFinding('info','Services inutilisés','Non référencés dans une policy.', unusedSvc.length);
+    pushFinding('info','Groupes de services inutilisés','Non référencés dans une policy.', unusedSvcgrp.length);
+    pushFinding('warn','VIP inutilisées','VIP configurées mais non référencées par une policy — exposition potentielle inutile.', unusedVip.length);
+    pushFinding('info','IP Pools inutilisés','Non référencés par une policy.', unusedPool.length);
+    pushFinding('info','Interfaces sans policy','Aucune règle ne référence cette interface.', unusedIntf.length);
+    pushFinding('warn','Réseaux se chevauchant','Objets adresse dont les plages IP se recouvrent — risque de règles ambiguës.', overlaps.length);
+  }
+
+  findings.sort((a,b)=>({crit:0,warn:1,info:2}[a.sev]-{crit:0,warn:1,info:2}[b.sev]));
+  return { findings, vdomStats };
+}
+
+/* =========================================================================================
+   GLOBAL STATE
+   ========================================================================================= */
+const STATE = {
+  raw:null, global:null, vdoms:null, vdomOrder:[], analysis:null, cy:null,
+  currentView:'global', selectedVdomForView:null, theme:'dark',
+};
+
+/* =========================================================================================
+   UI WIRING — Modal / Upload
+   ========================================================================================= */
+const overlay = document.getElementById('modal-overlay');
+document.getElementById('btn-upload').onclick = ()=> overlay.classList.add('show');
+document.getElementById('modal-cancel').onclick = ()=> overlay.classList.remove('show');
+const dropZone = document.getElementById('drop-zone');
+const fileInput = document.getElementById('file-input');
+dropZone.onclick = ()=> fileInput.click();
+dropZone.ondragover = e=>{ e.preventDefault(); dropZone.classList.add('drag'); };
+dropZone.ondragleave = ()=> dropZone.classList.remove('drag');
+dropZone.ondrop = e=>{
+  e.preventDefault(); dropZone.classList.remove('drag');
+  handleFiles(e.dataTransfer.files);
+};
+fileInput.onchange = e=> handleFiles(e.target.files);
+function handleFiles(fileList){
+  const files = Array.from(fileList);
+  let remaining = files.length, texts=[];
+  if(!remaining) return;
+  files.forEach(f=>{
+    const r = new FileReader();
+    r.onload = ()=>{ texts.push(r.result); remaining--; if(remaining===0){ document.getElementById('paste-area').value = texts.join('\n'); toast(files.length+' fichier(s) chargé(s) — cliquez sur Analyser'); } };
+    r.readAsText(f);
+  });
+}
+document.getElementById('load-sample').onclick = ()=>{ document.getElementById('paste-area').value = SAMPLE_CONFIG; toast('Configuration d\'exemple chargée'); };
+document.getElementById('modal-parse').onclick = ()=>{
+  const text = document.getElementById('paste-area').value;
+  if(!text.trim()){ toast('Veuillez coller ou charger une configuration.'); return; }
+  runPipeline(text);
+  overlay.classList.remove('show');
+};
+
+function runPipeline(text){
+  try{
+    const parsed = parseFortiConfig(text);
+    const analysis = analyzeConfig(parsed);
+    STATE.raw = text; STATE.global = parsed.global; STATE.vdoms = parsed.vdoms; STATE.vdomOrder = parsed.vdomOrder;
+    STATE.analysis = analysis;
+    document.getElementById('empty-msg').classList.add('hidden');
+    document.getElementById('legend').classList.remove('hidden');
+    document.getElementById('zoom-controls').classList.remove('hidden');
+    buildSidebar(); buildVdomPicker(); populateFilterSelects(); renderView(); renderPolicyTable(); renderFindings(); renderObjectTable(); renderDashboard();
+    const totalPol = STATE.vdomOrder.reduce((s,n)=>s+STATE.vdoms[n].policies.length,0);
+    toast(`Configuration analysée : ${STATE.vdomOrder.length} VDOM, ${totalPol} policies, ${analysis.findings.reduce((s,f)=>s+f.count,0)} findings.`);
+  }catch(err){
+    console.error(err);
+    toast('Erreur de parsing : '+err.message, 4000);
+  }
+}
+
+/* =========================================================================================
+   SIDEBAR — Spine + VDOM tree
+   ========================================================================================= */
+const SPINE_STEPS = ['Internet','WAN','Firewall FortiGate','VDOM','Zones','Interfaces','VLAN','Policies','VIP','Serveurs','Applications','Utilisateurs'];
+function buildSidebar(){
+  const list = document.getElementById('spine-list');
+  list.innerHTML = SPINE_STEPS.map((s,i)=>`<div class="spine-item" data-spine="${i}"><span class="spine-dot"></span>${s}</div>`).join('');
+  list.querySelectorAll('.spine-item').forEach(el=>{
+    el.onclick = ()=>{
+      list.querySelectorAll('.spine-item').forEach(x=>x.classList.remove('active'));
+      el.classList.add('active');
+      highlightSpineLayer(parseInt(el.dataset.spine));
+    };
+  });
+
+  const tree = document.getElementById('vdom-tree');
+  let totalObjs=0;
+  tree.innerHTML = STATE.vdomOrder.map(vn=>{
+    const v = STATE.vdoms[vn];
+    const n = Object.keys(v.interfaces).length+Object.keys(v.zones).length+v.policies.length+Object.keys(v.vips).length+Object.keys(v.addresses).length+v.routes.length;
+    totalObjs+=n;
+    return `<div class="vdom-block">
+      <div class="vdom-title" data-vdom="${esc(vn)}"><span class="vdom-swatch" style="background:${vdomColor(vn)}"></span>${esc(vn)}<span class="vdom-count">${n}</span></div>
+      <div class="vdom-body">
+        <div class="vdom-row" data-jump="interfaces|${esc(vn)}">Interfaces <span class="n">${Object.keys(v.interfaces).length}</span></div>
+        <div class="vdom-row" data-jump="zones|${esc(vn)}">Zones <span class="n">${Object.keys(v.zones).length}</span></div>
+        <div class="vdom-row" data-jump="policies|${esc(vn)}">Policies <span class="n">${v.policies.length}</span></div>
+        <div class="vdom-row" data-jump="vips|${esc(vn)}">VIP <span class="n">${Object.keys(v.vips).length}</span></div>
+        <div class="vdom-row" data-jump="addresses|${esc(vn)}">Address Objects <span class="n">${Object.keys(v.addresses).length}</span></div>
+        <div class="vdom-row" data-jump="routes|${esc(vn)}">Routes <span class="n">${v.routes.length}</span></div>
+      </div>
+    </div>`;
+  }).join('');
+  document.getElementById('vdom-total-count').textContent = totalObjs;
+  tree.querySelectorAll('.vdom-title').forEach(el=>{
+    el.onclick = ()=>{ el.nextElementSibling.classList.toggle('open'); };
+  });
+  tree.querySelectorAll('.vdom-row').forEach(el=>{
+    el.onclick = ()=>{
+      const [type,vn] = el.dataset.jump.split('|');
+      document.getElementById('obj-type-filter').value = type;
+      document.getElementById('vdom-picker').value = vn;
+      switchView('vdom');
+      renderObjectTable();
+      document.getElementById('bottom-drawer').classList.remove('collapsed');
+      document.querySelectorAll('.bd-tab').forEach(t=>t.classList.remove('active'));
+      document.querySelector('.bd-tab[data-bd="objects"]').classList.add('active');
+      document.querySelectorAll('.bd-body').forEach(b=>b.style.display='none');
+      document.getElementById('bd-objects').style.display='block';
+    };
+  });
+  // open first vdom
+  const firstBody = tree.querySelector('.vdom-body'); if(firstBody) firstBody.classList.add('open');
+}
+function highlightSpineLayer(i){
+  if(!STATE.cy) return;
+  const layerMap = ['internet','wan','firewall','vdom','zone','interface','vlan','policy','vip','server','application','user'];
+  const target = layerMap[i];
+  STATE.cy.elements().removeClass('dim highlight');
+  if(!target) return;
+  STATE.cy.elements().addClass('dim');
+  STATE.cy.elements(`[layer = "${target}"]`).removeClass('dim').addClass('highlight');
+}
+
+function buildVdomPicker(){
+  const sel = document.getElementById('vdom-picker');
+  sel.innerHTML = STATE.vdomOrder.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('');
+  STATE.selectedVdomForView = STATE.vdomOrder[0];
+  sel.onchange = ()=>{ STATE.selectedVdomForView = sel.value; renderView(); };
+}
+function populateFilterSelects(){
+  const s1 = document.getElementById('pol-filter-vdom');
+  s1.innerHTML = '<option value="">Tous les VDOM</option>'+STATE.vdomOrder.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('');
+}
+
+/* =========================================================================================
+   VIEW TABS
+   ========================================================================================= */
+document.querySelectorAll('.vtab').forEach(t=> t.onclick = ()=> switchView(t.dataset.view));
+function switchView(view){
+  STATE.currentView = view;
+  document.querySelectorAll('.vtab').forEach(t=>t.classList.toggle('active', t.dataset.view===view));
+  document.getElementById('vdom-picker').classList.toggle('hidden', view!=='vdom');
+  document.getElementById('dashboard').classList.remove('show');
+  renderView();
+}
+document.getElementById('btn-dashboard-toggle').onclick = ()=>{
+  const d = document.getElementById('dashboard');
+  d.classList.toggle('show');
+};
+
+/* =========================================================================================
+   CYTOSCAPE GRAPH ENGINE
+   ========================================================================================= */
+function initCy(){
+  STATE.cy = cytoscape({
+    container: document.getElementById('cy'),
+    style: cyStyle(),
+    wheelSensitivity:0.25,
+  });
+  STATE.cy.on('tap','node', evt=> showDetails(evt.target.data()));
+  STATE.cy.on('tap','edge', evt=> showDetails(evt.target.data()));
+}
+function cyStyle(){
+  const css = getComputedStyle(document.body);
+  const c = n=>css.getPropertyValue(n).trim();
+  return [
+    {selector:'node.leaf', style:{
+      'background-color': ele=> ele.data('color')||c('--panel-hi'),
+      'label':'data(label)', 'color':c('--text'), 'font-size':10, 'font-family':'Inter, sans-serif',
+      'width':'data(w)','height':'data(h)','text-valign':'bottom','text-margin-y':6,
+      'border-width':1.4,'border-color':ele=>ele.data('color')||c('--hair'), 'shape':'data(shape)',
+      'text-wrap':'wrap','text-max-width':100,
+    }},
+    {selector:'node.container', style:{
+      'shape':'round-rectangle','background-opacity':0.055,'border-width':1.6,'border-style':'dashed',
+      'border-color':'data(color)','background-color':'data(color)','label':'data(label)',
+      'text-valign':'top','text-halign':'left','text-margin-y':-6,'text-margin-x':6,'font-size':13,'font-weight':700,
+      'font-family':'Space Grotesk, sans-serif','color':'data(color)',
+      'padding':'22px','compound-sizing-wrt-labels':'include',
+    }},
+    {selector:'node.zone-container', style:{
+      'shape':'round-rectangle','background-opacity':0.09,'border-width':1.2,'border-style':'solid',
+      'border-color':'data(color)','background-color':c('--panel-hi'),'label':'data(label)',
+      'text-valign':'top','text-halign':'left','text-margin-y':-4,'text-margin-x':4,'font-size':10.5,'font-weight':600,
+      'color':c('--muted'),'padding':'16px',
+    }},
+    {selector:'edge', style:{
+      'width':1.6,'line-color':c('--hair'),'target-arrow-color':c('--hair'),'target-arrow-shape':'triangle',
+      'curve-style':'bezier','label':'data(label)','font-size':9,'color':c('--muted'),
+      'text-background-color':c('--panel'),'text-background-opacity':0.85,'text-background-padding':2,
+    }},
+    {selector:'edge[kind="deny"]', style:{'line-color':c('--crit'),'target-arrow-color':c('--crit')}},
+    {selector:'edge[kind="accept"]', style:{'line-color':c('--signal'),'target-arrow-color':c('--signal')}},
+    {selector:'.dim', style:{'opacity':0.12}},
+    {selector:'.highlight', style:{'opacity':1,'border-width':2.4,'border-color':c('--warn')}},
+  ];
+}
+
+function renderView(){
+  if(!STATE.cy) initCy();
+  else { STATE.cy.style(cyStyle()); }
+  const view = STATE.currentView;
+  let els = [];
+  if(view==='global') els = buildGlobalView();
+  else if(view==='network') els = buildNetworkView();
+  else if(view==='policies') els = buildPoliciesOverview();
+  else if(view==='nat') els = buildNatView();
+  else if(view==='flows') els = buildFlowsPlaceholder();
+  else if(view==='vdom') els = buildVdomView(STATE.selectedVdomForView||STATE.vdomOrder[0]);
+  STATE.cy.elements().remove();
+  STATE.cy.add(els);
+  if(view==='global'||view==='vdom'){
+    STATE.cy.layout({name:'preset', animate:false, padding:50, fit:true}).run();
+  } else {
+    STATE.cy.layout({name:'breadthfirst', animate:false, padding:40, directed:true, spacingFactor:1.15}).run();
+  }
+  renderLegend(view);
+}
+
+function nodeDef(id,label,type,color,shape,extra,position){
+  const isContainer = type==='container';
+  const isZoneContainer = type==='zone-container';
+  const cls = isContainer ? 'container' : (isZoneContainer ? 'zone-container' : 'leaf');
+  const w = (extra&&extra.w) || (isContainer||isZoneContainer ? undefined : 70);
+  const h = (extra&&extra.h) || (isContainer||isZoneContainer ? undefined : 38);
+  const el = { data:Object.assign({id,label,type,color,shape:shape||'ellipse'}, w!==undefined?{w}:{}, h!==undefined?{h}:{}, extra||{}), classes:cls };
+  if(position) el.position = position;
+  return el;
+}
+function edgeDef(id,source,target,label,kind){
+  return { data:{id, source, target, label:label||'', kind:kind||''} };
+}
+
+/* Grid packer: arranges n items in a left-to-right, top-to-bottom grid that fills
+   available width before wrapping, so items never overlap and empty space is used. */
+function packGrid(n, itemW, itemH, gapX, gapY, maxCols){
+  if(n<=0) return {positions:[], width:0, height:0, cols:0, rows:0};
+  const cols = Math.max(1, Math.min(maxCols||6, n));
+  const rows = Math.ceil(n/cols);
+  const positions = [];
+  for(let i=0;i<n;i++){
+    const r = Math.floor(i/cols), c = i%cols;
+    positions.push({x:c*(itemW+gapX)+itemW/2, y:r*(itemH+gapY)+itemH/2});
+  }
+  return { positions, width:cols*(itemW+gapX)-gapX, height:rows*(itemH+gapY)-gapY, cols, rows };
+}
+
+/* Builds the full, non-overlapping content of one VDOM (zones+interfaces, VIPs grouped
+   by the zone/interface they are bound to, and a full policy grid with security-profile
+   badges). Used by both the Global view (compact) and the per-VDOM view (detailed). */
+function buildVdomContent(v, vn, vid, opts){
+  opts = opts||{};
+  const detailed = !!opts.detailed;
+  const els = [];
+  const intfNodeId = {};   // interface name -> cytoscape node id (for drawing links)
+  const vipNodeId = {};    // vip name -> cytoscape node id
+  const IF_W = detailed?116:96, IF_H = detailed?48:40;
+  const VIP_W = detailed?168:130, VIP_H = detailed?54:42;
+  const POL_W = detailed?200:150, POL_H = detailed?72:52;
+  const IF_COLS = detailed?4:3, VIP_COLS = detailed?4:3, POL_COLS = detailed?6:4;
+  let curY = 46;
+  let maxW = 260;
+
+  // group VIPs by the zone whose interfaces include the VIP's bound interface (extintf)
+  const zoneEntries = Object.values(v.zones);
+  const vipByZone = {}; zoneEntries.forEach(z=>vipByZone[z.name]=[]);
+  const assigned = new Set();
+  Object.values(v.vips).forEach(vip=>{
+    const z = zoneEntries.find(z=>(z.interfaces||[]).includes(vip.extintf));
+    if(z){ vipByZone[z.name].push(vip); assigned.add(vip.name); }
+  });
+  const unassignedVips = Object.values(v.vips).filter(vp=>!assigned.has(vp.name));
+
+  zoneEntries.forEach(z=>{
+    const intfList = (z.interfaces||[]).map(n=>v.interfaces[n]).filter(Boolean);
+    const vipsHere = vipByZone[z.name]||[];
+    const ifGrid = packGrid(intfList.length, IF_W, IF_H, 14, 12, IF_COLS);
+    const vipGrid = packGrid(vipsHere.length, VIP_W, VIP_H, 14, 12, VIP_COLS);
+    const gap = (ifGrid.width>0 && vipGrid.width>0) ? 30 : 0;
+    const contentW = Math.max(ifGrid.width,60) + gap + vipGrid.width;
+    const contentH = Math.max(ifGrid.height, vipGrid.height, 30);
+    const zid = vid+'-z-'+z.name;
+    const zoneTopY = curY;
+    els.push(nodeDef(zid, z.name.toUpperCase()+' ('+intfList.length+' if · '+vipsHere.length+' vip)', 'zone-container', vdomColor(vn), 'round-rectangle', {parent:vid, layer:'zone'}));
+    intfList.forEach((intf,i)=>{
+      const p = ifGrid.positions[i];
+      const iid = zid+'-i-'+intf.name;
+      intfNodeId[intf.name] = iid;
+      els.push(nodeDef(iid, intf.name+(intf.ip?'\n'+intf.ip[0]:''), 'node', getCss('--dim'), 'ellipse',
+        {parent:zid, layer:intf.vlanid?'vlan':'interface', w:IF_W, h:IF_H}, {x:30+p.x, y:zoneTopY+34+p.y}));
+    });
+    vipsHere.forEach((vip,i)=>{
+      const p = vipGrid.positions[i];
+      const vipId = zid+'-vip-'+vip.name;
+      vipNodeId[vip.name] = vipId;
+      els.push(nodeDef(vipId, vip.name+'\n'+vip.extip+' → '+vip.mappedip, 'node', getCss('--warn'), 'round-rectangle',
+        {parent:zid, layer:'vip', vipData:vip, w:VIP_W, h:VIP_H}, {x:30+Math.max(ifGrid.width,60)+gap+p.x, y:zoneTopY+34+p.y}));
+    });
+    curY += contentH + 34 + 22;
+    maxW = Math.max(maxW, contentW+60);
+  });
+
+  // interfaces that belong to no zone
+  const noZoneIntf = Object.values(v.interfaces).filter(i=>!zoneEntries.some(z=>(z.interfaces||[]).includes(i.name)));
+  if(noZoneIntf.length){
+    const grid = packGrid(noZoneIntf.length, IF_W, IF_H, 14, 12, IF_COLS+2);
+    noZoneIntf.forEach((intf,i)=>{
+      const p = grid.positions[i];
+      const iid = vid+'-i-'+intf.name;
+      intfNodeId[intf.name] = iid;
+      els.push(nodeDef(iid, intf.name+(intf.ip?'\n'+intf.ip[0]:''), 'node', getCss('--dim'), 'ellipse',
+        {parent:vid, layer:intf.vlanid?'vlan':'interface', w:IF_W, h:IF_H}, {x:30+p.x, y:curY+p.y}));
+    });
+    curY += grid.height + 26; maxW = Math.max(maxW, grid.width+60);
+  }
+
+  // VIPs not bound to any known zone — own clearly-labelled row, packed to fill width
+  if(unassignedVips.length){
+    const grid = packGrid(unassignedVips.length, VIP_W, VIP_H, 14, 12, VIP_COLS+2);
+    els.push(nodeDef(vid+'-vip-label', 'VIP (interface externe)', 'zone-container', getCss('--warn'), 'round-rectangle', {parent:vid, layer:'vip'}));
+    unassignedVips.forEach((vip,i)=>{
+      const p = grid.positions[i];
+      const vipId = vid+'-vip-label-'+vip.name;
+      vipNodeId[vip.name] = vipId;
+      els.push(nodeDef(vipId, vip.name+'\n'+vip.extip+' → '+vip.mappedip, 'node', getCss('--warn'), 'round-rectangle',
+        {parent:vid+'-vip-label', layer:'vip', vipData:vip, w:VIP_W, h:VIP_H}, {x:24+p.x, y:curY+34+p.y}));
+    });
+    curY += grid.height + 34 + 26; maxW = Math.max(maxW, grid.width+60);
+  }
+
+  // Policies — full grid, colour = action, badges = security profiles actually applied
+  if(v.policies.length){
+    const grid = packGrid(v.policies.length, POL_W, POL_H, 14, 14, POL_COLS);
+    els.push(nodeDef(vid+'-pol-label', 'POLICIES ('+v.policies.length+')', 'zone-container', getCss('--ok'), 'round-rectangle', {parent:vid, layer:'policy'}));
+    v.policies.forEach((p,i)=>{
+      const pos = grid.positions[i];
+      const badges = [];
+      badges.push(p.ips?'IPS✓':'IPS·'); badges.push(p.av?'AV✓':'AV·'); badges.push(p.appctrl?'APP✓':'APP·'); badges.push(p.webfilter?'WEB✓':'WEB·');
+      const label = 'P'+p.id+' '+(p.name||'').slice(0,18)+'\n['+p.action.toUpperCase()+(p.status==='disable'?' · OFF':'')+']\n'+badges.join(' ');
+      const color = p.status==='disable'?getCss('--dim'):(p.action==='accept'?getCss('--ok'):getCss('--crit'));
+      els.push(nodeDef(vid+'-pol-'+p.id, label, 'node', color, 'round-rectangle',
+        {parent:vid+'-pol-label', layer:'policy', policyData:p, w:POL_W, h:POL_H}, {x:24+pos.x, y:curY+34+pos.y}));
+    });
+    curY += grid.height + 34 + 26; maxW = Math.max(maxW, grid.width+60);
+
+    // liaisons réelles : interface source → policy → interface destination, et policy → VIP quand la destination est une VIP
+    v.policies.forEach(p=>{
+      const pid = vid+'-pol-'+p.id;
+      const seenSrc = new Set(), seenDst = new Set();
+      (p.srcintf||[]).forEach(sn=>{
+        const nid = intfNodeId[sn];
+        if(nid && !seenSrc.has(nid)){ seenSrc.add(nid); els.push(edgeDef('e-'+pid+'-src-'+sn, nid, pid, '', p.action)); }
+      });
+      (p.dstintf||[]).forEach(dn=>{
+        const nid = intfNodeId[dn];
+        if(nid && !seenDst.has(nid)){ seenDst.add(nid); els.push(edgeDef('e-'+pid+'-dst-'+dn, pid, nid, '', p.action)); }
+      });
+      (p.dstaddr||[]).forEach(da=>{
+        const nid = vipNodeId[da];
+        if(nid){ els.push(edgeDef('e-'+pid+'-vip-'+da, pid, nid, (p.service||[]).join(','), p.action)); }
+      });
+    });
+  }
+
+  return { elements:els, width:maxW, height:curY };
+}
+
+function buildGlobalView(){
+  const els = [];
+  els.push(nodeDef('internet','Internet','node',getCss('--muted'),'diamond',{layer:'internet',w:60,h:60},{x:0,y:0}));
+  const wanIntfs = [];
+  STATE.vdomOrder.forEach(vn=>{
+    Object.values(STATE.vdoms[vn].interfaces).forEach(i=>{ if(i.role==='wan') wanIntfs.push(i); });
+  });
+  const wanGrid = packGrid(Math.max(wanIntfs.length,1), 110, 44, 20, 16, 6);
+  if(wanIntfs.length===0){
+    els.push(nodeDef('wan-generic','WAN','node',getCss('--muted'),'round-rectangle',{layer:'wan'},{x:0,y:130}));
+    els.push(edgeDef('e-int-wan','internet','wan-generic','',''));
+  } else {
+    wanIntfs.forEach((i,idx)=>{
+      const id='wan-'+i.name; const p = wanGrid.positions[idx];
+      els.push(nodeDef(id,i.name+(i.ip?'\n'+i.ip[0]:''),'node',getCss('--muted'),'round-rectangle',{layer:'wan'},{x:p.x-wanGrid.width/2,y:130+p.y}));
+      els.push(edgeDef('e-'+id,'internet',id,'',''));
+    });
+  }
+  els.push(nodeDef('firewall','FortiGate\n'+(STATE.global.hostname||''),'node',getCss('--signal'),'round-rectangle',{layer:'firewall',w:100,h:52},{x:0,y:260}));
+  (wanIntfs.length?wanIntfs.map(i=>'wan-'+i.name):['wan-generic']).forEach(id=> els.push(edgeDef('e-fw-'+id,id,'firewall','','')));
+
+  // lay VDOM containers left-to-right, each auto-sized to its own content, no overlap
+  let xCursor = -((STATE.vdomOrder.length-1)*700)/2;
+  STATE.vdomOrder.forEach(vn=>{
+    const v = STATE.vdoms[vn];
+    const vid = 'vdom-'+vn;
+    const content = buildVdomContent(v, vn, vid, {detailed:false});
+    els.push(nodeDef(vid, vn, 'container', vdomColor(vn), 'round-rectangle', {layer:'vdom'}, {x:xCursor, y:520}));
+    els.push(edgeDef('e-fw-'+vid,'firewall',vid,'',''));
+    // shift every child element of this vdom so containers sit side by side
+    content.elements.forEach(el=>{
+      if(el.position) el.position.x += xCursor - content.width/2;
+      if(el.position) el.position.y += 420;
+    });
+    els.push(...content.elements);
+    xCursor += content.width + 140;
+  });
+  return els;
+}
+
+function buildNetworkView(){
+  const els=[];
+  els.push(nodeDef('n-internet','Internet','node',getCss('--muted'),'diamond',{layer:'internet'}));
+  els.push(nodeDef('n-wan','WAN','node',getCss('--muted'),'round-rectangle',{layer:'wan'}));
+  els.push(edgeDef('e1','n-internet','n-wan'));
+  els.push(nodeDef('n-fw','Firewall','node',getCss('--signal'),'round-rectangle',{layer:'firewall'}));
+  els.push(edgeDef('e2','n-wan','n-fw'));
+  els.push(nodeDef('n-lan','LAN','node',getCss('--ok'),'round-rectangle',{layer:'zone'}));
+  els.push(edgeDef('e3','n-fw','n-lan'));
+  let hasDmz=false, hasVpn=false;
+  STATE.vdomOrder.forEach(vn=>{ const v=STATE.vdoms[vn];
+    if(Object.keys(v.zones).some(z=>/dmz/i.test(z))) hasDmz=true;
+    if(Object.keys(v.vpnIpsec).length>0) hasVpn=true;
+  });
+  const serverAddrs = [];
+  STATE.vdomOrder.forEach(vn=>{ const v=STATE.vdoms[vn];
+    v.policies.forEach(p=> (p.dstaddr||[]).forEach(a=>{ if(v.addresses[a] && a!=='all') serverAddrs.push(a); }));
+  });
+  const uniqServers = [...new Set(serverAddrs)].slice(0,25);
+  els.push(nodeDef('n-servers', uniqServers.length+' Serveurs', 'node', getCss('--signal'), 'round-rectangle', {layer:'server'}));
+  els.push(edgeDef('e4','n-lan','n-servers'));
+  if(hasDmz){
+    els.push(nodeDef('n-dmz','DMZ','node',getCss('--warn'),'round-rectangle',{layer:'zone'}));
+    els.push(edgeDef('e5','n-fw','n-dmz'));
+  }
+  if(hasVpn){
+    els.push(nodeDef('n-vpn','VPN','node',getCss('--vdom-3'),'round-rectangle',{layer:'vip'}));
+    els.push(edgeDef('e6','n-fw','n-vpn'));
+  }
+  return els;
+}
+
+function buildPoliciesOverview(){
+  const els=[]; let count=0;
+  const vn = STATE.selectedVdomForView||STATE.vdomOrder[0];
+  const v = STATE.vdoms[vn]; if(!v) return els;
+  v.policies.slice(0,60).forEach(p=>{
+    const pid='p-'+p.id;
+    els.push(nodeDef(pid, 'Policy '+p.id+'\n'+(p.name||''), 'node', p.action==='accept'?getCss('--ok'):getCss('--crit'), 'round-rectangle', {layer:'policy'}));
+    (p.srcaddr||[]).forEach(s=>{
+      const sid='src-'+s; if(!els.find(e=>e.data.id===sid)) els.push(nodeDef(sid,s,'node',getCss('--dim'),'ellipse',{layer:'zone'}));
+      els.push(edgeDef('es-'+pid+'-'+s, sid, pid, (p.service||[]).join(','), p.action));
+    });
+    (p.dstaddr||[]).forEach(d=>{
+      const did='dst-'+d; if(!els.find(e=>e.data.id===did)) els.push(nodeDef(did,d,'node',getCss('--dim'),'ellipse',{layer:'server'}));
+      els.push(edgeDef('ed-'+pid+'-'+d, pid, did, '', p.action));
+    });
+    count++;
+  });
+  return els;
+}
+
+function buildNatView(){
+  const els=[]; const vn = STATE.selectedVdomForView||STATE.vdomOrder[0]; const v = STATE.vdoms[vn]; if(!v) return els;
+  els.push(nodeDef('nat-internet','Internet','node',getCss('--muted'),'diamond',{layer:'internet'}));
+  Object.values(v.vips).forEach(vip=>{
+    const vid='nat-vip-'+vip.name;
+    els.push(nodeDef(vid, vip.name+'\n'+vip.extip, 'node', getCss('--warn'), 'round-rectangle', {layer:'vip'}));
+    els.push(edgeDef('e-'+vid,'nat-internet',vid,vip.extport||''));
+    const relatedPolicies = v.policies.filter(p=>(p.dstaddr||[]).includes(vip.name));
+    relatedPolicies.forEach(p=>{
+      const pid = 'nat-p-'+p.id;
+      els.push(nodeDef(pid, 'Policy '+p.id, 'node', p.action==='accept'?getCss('--ok'):getCss('--crit'), 'round-rectangle', {layer:'policy'}));
+      els.push(edgeDef('e-'+vid+'-'+pid, vid, pid, (p.service||[]).join(','), p.action));
+      const sid = 'nat-srv-'+vip.mappedip;
+      els.push(nodeDef(sid, vip.mappedip, 'node', getCss('--signal'), 'ellipse', {layer:'server'}));
+      els.push(edgeDef('e-'+pid+'-'+sid, pid, sid, vip.mappedport||''));
+    });
+  });
+  return els;
+}
+
+function buildVdomView(vn){
+  const v = STATE.vdoms[vn]; if(!v) return [];
+  const vid='v-'+vn;
+  const els=[ nodeDef(vid, vn+' — '+v.policies.length+' policies · '+Object.keys(v.interfaces).length+' interfaces · '+Object.keys(v.vips).length+' VIP', 'container', vdomColor(vn), 'round-rectangle', {layer:'vdom'}) ];
+  const content = buildVdomContent(v, vn, vid, {detailed:true});
+  content.elements.forEach(el=>{ if(el.position){ el.position.x -= content.width/2; el.position.y -= 40; } });
+  els.push(...content.elements);
+  return els;
+}
+
+function buildFlowsPlaceholder(){
+  const els=[];
+  els.push(nodeDef('flow-hint','Utilisez la recherche globale\npour tracer un flux (IP, objet, policy)','node',getCss('--muted'),'round-rectangle',{layer:'',w:260,h:70}));
+  return els;
+}
+
+function traceFlow(query){
+  // find matching address object across vdoms and trace to policies -> zone -> vdom -> vip
+  const els=[]; let found=false;
+  STATE.vdomOrder.forEach(vn=>{
+    const v = STATE.vdoms[vn];
+    const matchAddr = Object.values(v.addresses).find(a=> a.name===query || (a.subnet&&a.subnet[0]===query) || (a.fqdn===query));
+    if(!matchAddr) return;
+    found=true;
+    const vid='flow-vdom-'+vn;
+    els.push(nodeDef(vid, vn,'container', vdomColor(vn), 'round-rectangle', {layer:'vdom', w:700, h:420}));
+    const aid='flow-addr-'+matchAddr.name;
+    els.push(nodeDef(aid, matchAddr.name+(matchAddr.subnet?'\n'+matchAddr.subnet.join('/'):''), 'node', getCss('--signal'), 'ellipse', {parent:vid, layer:'server'}));
+    const relPolicies = v.policies.filter(p=>(p.srcaddr||[]).includes(matchAddr.name)||(p.dstaddr||[]).includes(matchAddr.name));
+    relPolicies.forEach(p=>{
+      const pid='flow-p-'+vn+'-'+p.id;
+      els.push(nodeDef(pid,'Policy '+p.id+'\n'+p.name,'node', p.action==='accept'?getCss('--ok'):getCss('--crit'),'round-rectangle',{parent:vid, layer:'policy'}));
+      const isSrc = (p.srcaddr||[]).includes(matchAddr.name);
+      if(isSrc) els.push(edgeDef('e-'+aid+'-'+pid,aid,pid,(p.service||[]).join(','),p.action));
+      else els.push(edgeDef('e-'+pid+'-'+aid,pid,aid,(p.service||[]).join(','),p.action));
+      (isSrc?p.dstintf:p.srcintf||[]).forEach(intfn=>{
+        const iid='flow-if-'+vn+'-'+intfn;
+        els.push(nodeDef(iid, intfn, 'node', getCss('--dim'), 'ellipse', {parent:vid, layer:'interface'}));
+        if(isSrc) els.push(edgeDef('e-'+pid+'-'+iid,pid,iid,'',p.action)); else els.push(edgeDef('e-'+iid+'-'+pid,iid,pid,'',p.action));
+      });
+      // VIP chain
+      (p.dstaddr||[]).forEach(d=>{ if(v.vips[d]){ const vip=v.vips[d]; const vipId='flow-vip-'+vn+'-'+d;
+        els.push(nodeDef(vipId, vip.name+'\n'+vip.extip+'→'+vip.mappedip, 'node', getCss('--warn'), 'round-rectangle', {parent:vid, layer:'vip'}));
+        els.push(edgeDef('e-'+pid+'-'+vipId,pid,vipId,'',p.action));
+      }});
+    });
+  });
+  if(!found){ toast('Aucun objet correspondant trouvé pour « '+query+' » dans les address objects.'); return; }
+  switchView('flows');
+  STATE.cy.elements().remove(); STATE.cy.add(els);
+  STATE.cy.layout({name:'cose', animate:false, padding:40}).run();
+  renderLegend('flows');
+}
+
+function getCss(v){ return getComputedStyle(document.body).getPropertyValue(v).trim(); }
+
+function renderLegend(view){
+  const el = document.getElementById('legend');
+  const items = {
+    global:[['internet/wan/firewall',getCss('--muted')],['VDOM / Zone',getCss('--vdom-1')],['Interface',getCss('--dim')],['VIP',getCss('--warn')],['Policies',getCss('--ok')]],
+    network:[['Segment réseau',getCss('--muted')],['Firewall',getCss('--signal')],['Serveurs',getCss('--signal')]],
+    policies:[['Policy Accept',getCss('--ok')],['Policy Deny',getCss('--crit')],['Objet',getCss('--dim')]],
+    nat:[['VIP',getCss('--warn')],['Policy',getCss('--ok')],['Serveur',getCss('--signal')]],
+    flows:[['VDOM',getCss('--vdom-1')],['Policy Accept',getCss('--ok')],['Policy Deny',getCss('--crit')],['VIP',getCss('--warn')]],
+    vdom:[['Zone',getCss('--vdom-1')],['Interface',getCss('--dim')],['VIP',getCss('--warn')],['Policies',getCss('--ok')]],
+  };
+  const set = items[view]||[];
+  el.innerHTML = set.map(([label,color])=>`<div class="legend-item"><span class="legend-swatch" style="background:${color}"></span>${label}</div>`).join('');
+}
+
+document.getElementById('zoom-in').onclick = ()=> STATE.cy && STATE.cy.zoom(STATE.cy.zoom()*1.2);
+document.getElementById('zoom-out').onclick = ()=> STATE.cy && STATE.cy.zoom(STATE.cy.zoom()*0.8);
+document.getElementById('zoom-fit').onclick = ()=> STATE.cy && STATE.cy.fit(null,40);
+
+/* =========================================================================================
+   DETAILS PANEL
+   ========================================================================================= */
+function showDetails(data){
+  if(data.policyData){ showPolicyDetails(data.policyData); return; }
+  const panel = document.getElementById('details-panel');
+  panel.classList.remove('hidden');
+  document.getElementById('dp-badge').textContent = data.type||'élément';
+  document.getElementById('dp-title').textContent = (data.label||'').split('\n')[0];
+  let html='';
+  if(data.vipData){
+    const vip = data.vipData;
+    html += field('IP externe', vip.extip) + field('IP mappée', vip.mappedip) + field('Port externe', vip.extport) + field('Port mappé', vip.mappedport) + field('Protocole', vip.protocol) + field('Port forwarding', vip.portforward) + field('Interface', vip.extintf) + field('Commentaire', vip.comment);
+  } else {
+    html += field('Identifiant', data.id);
+    html += field('Type', data.type);
+    if(data.layer) html += field('Couche', data.layer);
+    if(data.label) html += field('Détail', esc(data.label));
+  }
+  document.getElementById('dp-body').innerHTML = html || '<div style="color:var(--muted);font-size:12px;">Pas de détails supplémentaires.</div>';
+}
+function field(label,value){
+  if(value===undefined||value===null||value==='') return '';
+  return `<div class="dp-field"><div class="dp-label">${esc(label)}</div><div class="dp-value">${esc(value)}</div></div>`;
+}
+document.getElementById('dp-close').onclick = ()=> document.getElementById('details-panel').classList.add('hidden');
+
+function showPolicyDetails(p){
+  const panel = document.getElementById('details-panel');
+  panel.classList.remove('hidden');
+  document.getElementById('dp-badge').textContent = 'Policy #'+p.id;
+  document.getElementById('dp-title').textContent = p.name||('Policy '+p.id);
+  const chips = arr => (arr||[]).map(x=>`<span class="chip">${esc(x)}</span>`).join('') || '<span class="chip">—</span>';
+  let html = '';
+  html += `<div class="dp-field"><div class="dp-label">VDOM</div><div class="dp-value">${esc(p.vdom)}</div></div>`;
+  html += `<div class="dp-field"><div class="dp-label">Statut / Action</div><div class="dp-value"><span class="chip ${p.status==='disable'?'':'ok'}">${p.status}</span> <span class="chip ${p.action==='accept'?'ok':'crit'}">${p.action}</span></div></div>`;
+  html += `<div class="dp-field"><div class="dp-label">Interface source → destination</div><div class="dp-value">${chips(p.srcintf)} → ${chips(p.dstintf)}</div></div>`;
+  html += `<div class="dp-field"><div class="dp-label">Source</div><div class="dp-value">${chips(p.srcaddr)}</div></div>`;
+  html += `<div class="dp-field"><div class="dp-label">Destination</div><div class="dp-value">${chips(p.dstaddr)}</div></div>`;
+  html += `<div class="dp-field"><div class="dp-label">Services</div><div class="dp-value">${chips(p.service)}</div></div>`;
+  html += `<div class="dp-field"><div class="dp-label">NAT</div><div class="dp-value">${p.nat}${p.poolname&&p.poolname.length?' — pool: '+chips(p.poolname):''}</div></div>`;
+  html += `<div class="dp-field"><div class="dp-label">Logs</div><div class="dp-value"><span class="chip ${p.logtraffic==='disable'?'warn':'ok'}">${p.logtraffic}</span></div></div>`;
+  html += `<div class="dp-field"><div class="dp-label">Profils de sécurité</div><div class="dp-value">${['ips','av','webfilter','appctrl','dnsfilter','sslssh','emailfilter'].map(k=>p[k]?`<span class="chip ok">${k}: ${esc(p[k])}</span>`:'').join('')||'<span class="chip crit">Aucun profil</span>'}</div></div>`;
+  if(p.comments) html += field('Commentaires', p.comments);
+  document.getElementById('dp-body').innerHTML = html;
+}
+
+/* =========================================================================================
+   BOTTOM DRAWER — Policies / Findings / Objects tables
+   ========================================================================================= */
+document.getElementById('bd-toggle').onclick = ()=>{
+  const bd = document.getElementById('bottom-drawer');
+  bd.classList.toggle('collapsed');
+  document.getElementById('bd-toggle').textContent = bd.classList.contains('collapsed')?'▴':'▾';
+};
+document.querySelectorAll('.bd-tab').forEach(t=>{
+  t.onclick = ()=>{
+    document.getElementById('bottom-drawer').classList.remove('collapsed');
+    document.getElementById('bd-toggle').textContent='▾';
+    document.querySelectorAll('.bd-tab').forEach(x=>x.classList.remove('active'));
+    t.classList.add('active');
+    document.querySelectorAll('.bd-body').forEach(b=>b.style.display='none');
+    document.getElementById('bd-'+t.dataset.bd).style.display='block';
+  };
+});
+
+function allPolicies(){
+  let out=[];
+  STATE.vdomOrder.forEach(vn=> STATE.vdoms[vn].policies.forEach(p=> out.push(p)));
+  return out;
+}
+function renderPolicyTable(){
+  const textF = document.getElementById('pol-filter-text').value.toLowerCase();
+  const vdomF = document.getElementById('pol-filter-vdom').value;
+  const actionF = document.getElementById('pol-filter-action').value;
+  const statusF = document.getElementById('pol-filter-status').value;
+  let rows = allPolicies().filter(p=>{
+    if(vdomF && p.vdom!==vdomF) return false;
+    if(actionF && p.action!==actionF) return false;
+    if(statusF && p.status!==statusF) return false;
+    if(textF){
+      const hay = [p.id,p.name,p.vdom,...(p.srcaddr||[]),...(p.dstaddr||[]),...(p.service||[]),...(p.srcintf||[]),...(p.dstintf||[])].join(' ').toLowerCase();
+      if(!hay.includes(textF)) return false;
+    }
+    return true;
+  });
+  document.getElementById('cnt-policies').textContent = allPolicies().length;
+  document.getElementById('pol-count').textContent = rows.length+' / '+allPolicies().length+' policies';
+  const tbl = document.getElementById('policy-table');
+  tbl.innerHTML = `<thead><tr><th>ID</th><th>Nom</th><th>VDOM</th><th>Src Intf</th><th>Dst Intf</th><th>Source</th><th>Destination</th><th>Service</th><th>Action</th><th>NAT</th><th>Log</th><th>Statut</th></tr></thead><tbody></tbody>`;
+  const tbody = tbl.querySelector('tbody');
+  rows.slice(0,1000).forEach(p=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td class="mono">${p.id}</td><td>${esc(p.name)}</td><td class="mono">${esc(p.vdom)}</td>
+      <td class="mono">${esc((p.srcintf||[]).join(', '))}</td><td class="mono">${esc((p.dstintf||[]).join(', '))}</td>
+      <td class="mono">${esc((p.srcaddr||[]).join(', '))}</td><td class="mono">${esc((p.dstaddr||[]).join(', '))}</td>
+      <td class="mono">${esc((p.service||[]).join(', '))}</td>
+      <td><span class="tag ${p.action==='accept'?'accept':'deny'}">${p.action}</span></td>
+      <td class="mono">${p.nat}</td><td class="mono">${p.logtraffic}</td>
+      <td><span class="tag ${p.status==='disable'?'disabled':'accept'}">${p.status}</span></td>`;
+    tr.onclick = ()=> showPolicyDetails(p);
+    tbody.appendChild(tr);
+  });
+}
+['pol-filter-text','pol-filter-vdom','pol-filter-action','pol-filter-status'].forEach(id=>{
+  document.getElementById(id).addEventListener('input', renderPolicyTable);
+  document.getElementById(id).addEventListener('change', renderPolicyTable);
+});
+
+function renderFindings(){
+  if(!STATE.analysis) return;
+  const list = document.getElementById('findings-list');
+  document.getElementById('cnt-findings').textContent = STATE.analysis.findings.reduce((s,f)=>s+f.count,0);
+  list.innerHTML = STATE.analysis.findings.map(f=>`
+    <div class="finding-row">
+      <div class="finding-sev ${f.sev}"></div>
+      <div class="finding-body"><div class="finding-title">${esc(f.title)}</div><div class="finding-desc">${esc(f.desc)}</div></div>
+      <div class="finding-count">${f.count}</div>
+    </div>`).join('') || '<div style="padding:20px;color:var(--muted);font-size:12px;">Aucun finding.</div>';
+}
+
+function renderObjectTable(){
+  const type = document.getElementById('obj-type-filter').value;
+  const textF = document.getElementById('obj-filter-text').value.toLowerCase();
+  const tbl = document.getElementById('object-table');
+  let rows = [];
+  STATE.vdomOrder.forEach(vn=>{
+    const v = STATE.vdoms[vn];
+    const src = type==='addresses'?v.addresses:type==='addrgrps'?v.addrgrps:type==='services'?v.services:type==='servicegrps'?v.servicegrps:
+      type==='vips'?v.vips:type==='ippools'?v.ippools:type==='interfaces'?v.interfaces:type==='zones'?v.zones:null;
+    if(type==='routes'){ v.routes.forEach(r=> rows.push({vdom:vn, ...r})); return; }
+    if(!src) return;
+    Object.values(src).forEach(o=> rows.push({vdom:vn, ...o}));
+  });
+  if(textF) rows = rows.filter(o=> JSON.stringify(o).toLowerCase().includes(textF));
+  document.getElementById('cnt-objects').textContent = rows.length;
+  document.getElementById('obj-count').textContent = rows.length+' entrées';
+  let head, body;
+  const unusedSet = new Set();
+  STATE.vdomOrder.forEach(vn=>{
+    const a = STATE.vdoms[vn]._analysis; if(!a) return;
+    const map = {addresses:a.unusedAddr, addrgrps:a.unusedAddrgrp, services:a.unusedSvc, servicegrps:a.unusedSvcgrp, vips:a.unusedVip, ippools:a.unusedPool, interfaces:a.unusedIntf, zones:a.unusedZone};
+    (map[type]||[]).forEach(n=> unusedSet.add(vn+'|'+n));
+  });
+  if(type==='addresses'){
+    head=['VDOM','Nom','Type','Valeur','Commentaire','Usage'];
+    body = rows.map(o=>[o.vdom,o.name,o.type, o.subnet?o.subnet.join('/'):(o.fqdn||o.country||''), o.comment, unusedSet.has(o.vdom+'|'+o.name)?'<span class="tag disabled">inutilisé</span>':'<span class="tag accept">utilisé</span>']);
+  } else if(type==='addrgrps'){
+    head=['VDOM','Nom','Membres','Commentaire','Usage'];
+    body = rows.map(o=>[o.vdom,o.name,(o.member||[]).join(', '), o.comment, unusedSet.has(o.vdom+'|'+o.name)?'<span class="tag disabled">inutilisé</span>':'<span class="tag accept">utilisé</span>']);
+  } else if(type==='services'){
+    head=['VDOM','Nom','TCP','UDP','Protocole','Usage'];
+    body = rows.map(o=>[o.vdom,o.name,o.tcp||'',o.udp||'',o.protocol||o.protocolNumber||'', unusedSet.has(o.vdom+'|'+o.name)?'<span class="tag disabled">inutilisé</span>':'<span class="tag accept">utilisé</span>']);
+  } else if(type==='servicegrps'){
+    head=['VDOM','Nom','Membres','Usage'];
+    body = rows.map(o=>[o.vdom,o.name,(o.member||[]).join(', '), unusedSet.has(o.vdom+'|'+o.name)?'<span class="tag disabled">inutilisé</span>':'<span class="tag accept">utilisé</span>']);
+  } else if(type==='vips'){
+    head=['VDOM','Nom','IP externe','IP mappée','Port ext','Port mappé','Usage'];
+    body = rows.map(o=>[o.vdom,o.name,o.extip,o.mappedip,o.extport,o.mappedport, unusedSet.has(o.vdom+'|'+o.name)?'<span class="tag disabled">inutilisée</span>':'<span class="tag accept">utilisée</span>']);
+  } else if(type==='ippools'){
+    head=['VDOM','Nom','Start IP','End IP','Type','Usage'];
+    body = rows.map(o=>[o.vdom,o.name,o.startip,o.endip,o.type, unusedSet.has(o.vdom+'|'+o.name)?'<span class="tag disabled">inutilisé</span>':'<span class="tag accept">utilisé</span>']);
+  } else if(type==='routes'){
+    head=['VDOM','Destination','Gateway','Interface','Distance'];
+    body = rows.map(o=>[o.vdom,(o.dst||[]).join('/'),o.gateway,o.device,o.distance]);
+  } else if(type==='interfaces'){
+    head=['VDOM','Nom','Alias','Type','IP','Rôle','Statut','Usage'];
+    body = rows.map(o=>[o.vdom,o.name,o.alias,o.type,o.ip?o.ip.join('/'):'',o.role,o.status, unusedSet.has(o.vdom+'|'+o.name)?'<span class="tag disabled">sans policy</span>':'<span class="tag accept">utilisée</span>']);
+  } else if(type==='zones'){
+    head=['VDOM','Nom','Interfaces','Usage'];
+    body = rows.map(o=>[o.vdom,o.name,(o.interfaces||[]).join(', '), unusedSet.has(o.vdom+'|'+o.name)?'<span class="tag disabled">inutilisée</span>':'<span class="tag accept">utilisée</span>']);
+  }
+  tbl.innerHTML = `<thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${body.map(r=>`<tr>${r.map(c=>`<td class="mono">${c}</td>`).join('')}</tr>`).join('')}</tbody>`;
+}
+document.getElementById('obj-type-filter').addEventListener('change', renderObjectTable);
+document.getElementById('obj-filter-text').addEventListener('input', renderObjectTable);
+
+/* =========================================================================================
+   DASHBOARD
+   ========================================================================================= */
+function renderDashboard(){
+  const d = document.getElementById('dashboard');
+  const totalPol = allPolicies().length;
+  const a = STATE.analysis;
+  let shadow=0,dup=0,anyany=0,unused=0;
+  STATE.vdomOrder.forEach(vn=>{ const an=STATE.vdoms[vn]._analysis;
+    shadow+=an.shadowCandidates.length; dup+=an.duplicates.length; anyany+=an.anyAny.length;
+    unused += an.unusedAddr.length+an.unusedAddrgrp.length+an.unusedSvc.length+an.unusedSvcgrp.length+an.unusedVip.length+an.unusedPool.length;
+  });
+  const totalIntf = STATE.vdomOrder.reduce((s,v)=>s+Object.keys(STATE.vdoms[v].interfaces).length,0);
+  const totalZones = STATE.vdomOrder.reduce((s,v)=>s+Object.keys(STATE.vdoms[v].zones).length,0);
+  const totalVips = STATE.vdomOrder.reduce((s,v)=>s+Object.keys(STATE.vdoms[v].vips).length,0);
+  const totalRoutes = STATE.vdomOrder.reduce((s,v)=>s+STATE.vdoms[v].routes.length,0);
+  const totalObj = STATE.vdomOrder.reduce((s,v)=>s+Object.keys(STATE.vdoms[v].addresses).length,0);
+  const totalSvc = STATE.vdomOrder.reduce((s,v)=>s+Object.keys(STATE.vdoms[v].services).length,0);
+
+  // top services / objects / interfaces
+  const svcCount={}, objCount={}, intfCount={};
+  allPolicies().forEach(p=>{
+    (p.service||[]).forEach(s=> svcCount[s]=(svcCount[s]||0)+1);
+    (p.srcaddr||[]).concat(p.dstaddr||[]).forEach(o=> objCount[o]=(objCount[o]||0)+1);
+    (p.srcintf||[]).concat(p.dstintf||[]).forEach(i=> intfCount[i]=(intfCount[i]||0)+1);
+  });
+  function topN(obj,n){ return Object.entries(obj).sort((a,b)=>b[1]-a[1]).slice(0,n); }
+  const maxSvc = Math.max(1,...topN(svcCount,8).map(x=>x[1]));
+  const maxObj = Math.max(1,...topN(objCount,8).map(x=>x[1]));
+
+  d.innerHTML = `
+    <div class="kpi-grid">
+      ${kpi(totalPol,'Policies')}
+      ${kpi(STATE.vdomOrder.length,'VDOM')}
+      ${kpi(totalVips,'VIP')}
+      ${kpi(totalRoutes,'Routes')}
+      ${kpi(totalIntf,'Interfaces')}
+      ${kpi(totalZones,'Zones')}
+      ${kpi(totalObj,'Address Objects','')}
+      ${kpi(totalSvc,'Services')}
+      ${kpi(shadow,'Shadow Policies','crit')}
+      ${kpi(dup,'Policies dupliquées','warn')}
+      ${kpi(anyany,'Policies ANY→ANY','crit')}
+      ${kpi(unused,'Objets inutilisés','warn')}
+    </div>
+    <div class="dash-grid">
+      <div class="dash-panel"><h3>Top services utilisés</h3>${topN(svcCount,8).map(([k,v])=>bar(k,v,maxSvc)).join('')||emptyBar()}</div>
+      <div class="dash-panel"><h3>Répartition par VDOM</h3>${STATE.vdomOrder.map(vn=>bar(vn,STATE.vdoms[vn].policies.length, Math.max(1,...STATE.vdomOrder.map(x=>STATE.vdoms[x].policies.length)))).join('')}</div>
+      <div class="dash-panel"><h3>Top objets adresse référencés</h3>${topN(objCount,8).map(([k,v])=>bar(k,v,maxObj)).join('')||emptyBar()}</div>
+      <div class="dash-panel"><h3>Top interfaces</h3>${topN(intfCount,8).map(([k,v])=>bar(k,v,Math.max(1,...topN(intfCount,8).map(x=>x[1])))).join('')||emptyBar()}</div>
+    </div>
+  `;
+}
+function kpi(num,label,cls){ return `<div class="kpi-card ${cls||''}"><div class="kpi-num">${num}</div><div class="kpi-label">${esc(label)}</div></div>`; }
+function bar(label,val,max){ return `<div class="bar-row"><div class="bar-label" title="${esc(label)}">${esc(label)}</div><div class="bar-track"><div class="bar-fill" style="width:${Math.round(val/max*100)}%"></div></div><div class="bar-val">${val}</div></div>`; }
+function emptyBar(){ return '<div style="color:var(--muted);font-size:11.5px;">Aucune donnée</div>'; }
+
+/* =========================================================================================
+   GLOBAL SEARCH
+   ========================================================================================= */
+const searchInput = document.getElementById('global-search');
+const searchResults = document.getElementById('search-results');
+searchInput.addEventListener('input', ()=>{
+  const q = searchInput.value.trim().toLowerCase();
+  if(!q || !STATE.vdoms){ searchResults.classList.remove('show'); return; }
+  const results = [];
+  STATE.vdomOrder.forEach(vn=>{
+    const v = STATE.vdoms[vn];
+    v.policies.forEach(p=>{ if(String(p.id).includes(q)||((p.name||'').toLowerCase().includes(q))) results.push({type:'Policy',label:'Policy '+p.id+' — '+p.name,meta:vn,action:()=>showPolicyDetails(p)}); });
+    Object.values(v.addresses).forEach(o=>{ if(o.name.toLowerCase().includes(q)||(o.subnet&&o.subnet[0].includes(q))) results.push({type:'Address',label:o.name,meta:vn+' · '+(o.subnet?o.subnet.join('/'):o.fqdn||''),action:()=>traceFlow(o.name)}); });
+    Object.values(v.interfaces).forEach(o=>{ if(o.name.toLowerCase().includes(q)||(o.ip&&o.ip[0].includes(q))) results.push({type:'Interface',label:o.name,meta:vn+' · '+(o.ip?o.ip.join('/'):''),action:()=>{document.getElementById('vdom-picker').value=vn;switchView('vdom');}}); });
+    Object.values(v.zones).forEach(o=>{ if(o.name.toLowerCase().includes(q)) results.push({type:'Zone',label:o.name,meta:vn,action:()=>{document.getElementById('vdom-picker').value=vn;switchView('vdom');}}); });
+    Object.values(v.vips).forEach(o=>{ if(o.name.toLowerCase().includes(q)||o.extip.includes(q)||o.mappedip.includes(q)) results.push({type:'VIP',label:o.name,meta:vn+' · '+o.extip+' → '+o.mappedip,action:()=>{document.getElementById('vdom-picker').value=vn;switchView('vdom');}}); });
+    Object.values(v.services).forEach(o=>{ if(o.name.toLowerCase().includes(q)) results.push({type:'Service',label:o.name,meta:vn,action:()=>{}}); });
+    if(vn.toLowerCase().includes(q)) results.push({type:'VDOM',label:vn,meta:'',action:()=>{document.getElementById('vdom-picker').value=vn;switchView('vdom');}});
+  });
+  if(results.length===0){ searchResults.innerHTML = '<div class="sr-item">Aucun résultat</div>'; searchResults.classList.add('show'); return; }
+  searchResults.innerHTML = results.slice(0,40).map((r,i)=>`<div class="sr-item" data-i="${i}"><span class="sr-type">${r.type}</span>${esc(r.label)}<div class="sr-meta">${esc(r.meta)}</div></div>`).join('');
+  searchResults.querySelectorAll('.sr-item').forEach((el,i)=> el.onclick = ()=>{ results[i].action(); searchResults.classList.remove('show'); });
+  searchResults.classList.add('show');
+});
+document.addEventListener('click', e=>{ if(!e.target.closest('.topbar-search')) searchResults.classList.remove('show'); });
+
+/* =========================================================================================
+   THEME TOGGLE
+   ========================================================================================= */
+document.getElementById('btn-theme').onclick = ()=>{
+  STATE.theme = STATE.theme==='dark'?'light':'dark';
+  document.body.setAttribute('data-theme', STATE.theme);
+  document.getElementById('btn-theme').textContent = STATE.theme==='dark'?'☾':'☀';
+  if(STATE.cy){ STATE.cy.style(cyStyle()); }
+};
+
+/* =========================================================================================
+   EXPORT ENGINE
+   ========================================================================================= */
+document.getElementById('btn-export').onclick = (e)=>{
+  const m = document.getElementById('export-menu');
+  m.style.display = m.style.display==='none'?'block':'none';
+  e.stopPropagation();
+};
+document.addEventListener('click', ()=> document.getElementById('export-menu').style.display='none');
+document.querySelectorAll('#export-menu [data-exp]').forEach(el=>{
+  el.onclick = (e)=>{ e.stopPropagation(); doExport(el.dataset.exp); document.getElementById('export-menu').style.display='none'; };
+});
+function download(filename, content, mime){
+  const blob = new Blob([content],{type:mime});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+  URL.revokeObjectURL(a.href);
+}
+function csvEscape(v){ v=String(v===undefined||v===null?'':v); if(/[",\n]/.test(v)) return '"'+v.replace(/"/g,'""')+'"'; return v; }
+function toCsv(headers, rows){ return [headers.join(','), ...rows.map(r=>r.map(csvEscape).join(','))].join('\n'); }
+
+function doExport(kind){
+  if(!STATE.vdoms){ toast('Chargez une configuration avant d\'exporter.'); return; }
+  if(kind==='json'){
+    download('fortiscope_config.json', JSON.stringify({global:STATE.global, vdoms:STATE.vdoms}, null, 2), 'application/json');
+  } else if(kind==='csv-policies'){
+    const rows = allPolicies().map(p=>[p.vdom,p.id,p.name,(p.srcintf||[]).join('|'),(p.dstintf||[]).join('|'),(p.srcaddr||[]).join('|'),(p.dstaddr||[]).join('|'),(p.service||[]).join('|'),p.action,p.status,p.nat,p.logtraffic,p.ips||'',p.av||'',p.webfilter||'']);
+    download('policies.csv', toCsv(['VDOM','ID','Nom','SrcIntf','DstIntf','Source','Destination','Service','Action','Statut','NAT','Log','IPS','AV','WebFilter'], rows), 'text/csv');
+  } else if(kind==='csv-objects'){
+    let rows=[];
+    STATE.vdomOrder.forEach(vn=>{ const v=STATE.vdoms[vn];
+      Object.values(v.addresses).forEach(o=>rows.push([vn,'address',o.name,o.subnet?o.subnet.join('/'):(o.fqdn||'')]));
+      Object.values(v.vips).forEach(o=>rows.push([vn,'vip',o.name,o.extip+'->'+o.mappedip]));
+      Object.values(v.services).forEach(o=>rows.push([vn,'service',o.name,o.tcp||o.udp||o.protocol||'']));
+      Object.values(v.interfaces).forEach(o=>rows.push([vn,'interface',o.name,o.ip?o.ip.join('/'):'']));
+    });
+    download('objects.csv', toCsv(['VDOM','Type','Nom','Valeur'],rows), 'text/csv');
+  } else if(kind==='csv-findings'){
+    const rows = STATE.analysis.findings.map(f=>[f.sev,f.title,f.desc,f.count]);
+    download('findings.csv', toCsv(['Sévérité','Titre','Description','Occurrences'],rows), 'text/csv');
+  } else if(kind==='mermaid'){
+    download('architecture.mermaid', buildMermaid(), 'text/plain');
+  } else if(kind==='png'){
+    if(!STATE.cy){ toast('Aucune vue graphique active.'); return; }
+    const png = STATE.cy.png({full:true, scale:2, bg:getCss('--void')});
+    const a=document.createElement('a'); a.href=png; a.download='fortiscope_'+STATE.currentView+'.png'; a.click();
+  } else if(kind==='report'){
+    generateAuditReport();
+  }
+}
+function buildMermaid(){
+  let lines = ['graph TD','  Internet((Internet))','  Internet --> WAN[WAN]','  WAN --> FW[FortiGate]'];
+  STATE.vdomOrder.forEach((vn,i)=>{
+    const v = STATE.vdoms[vn]; const vid='VDOM'+i;
+    lines.push(`  FW --> ${vid}[${vn}]`);
+    Object.values(v.zones).forEach((z,j)=>{ const zid=vid+'Z'+j; lines.push(`  ${vid} --> ${zid}[${z.name}]`); });
+    lines.push(`  ${vid} --> ${vid}P[${v.policies.length} Policies]`);
+    Object.values(v.vips).forEach((vip,k)=>{ const vipId=vid+'VIP'+k; lines.push(`  ${vid}P --> ${vipId}[${vip.name}: ${vip.extip}->${vip.mappedip}]`); });
+  });
+  return lines.join('\n');
+}
+function generateAuditReport(){
+  const w = window.open('','_blank');
+  const totalPol = allPolicies().length;
+  let findingsHtml = STATE.analysis.findings.map(f=>`<tr><td>${f.sev.toUpperCase()}</td><td>${esc(f.title)}</td><td>${esc(f.desc)}</td><td style="text-align:center">${f.count}</td></tr>`).join('');
+  let vdomHtml = STATE.vdomOrder.map(vn=>{
+    const v = STATE.vdoms[vn];
+    return `<h3>VDOM : ${esc(vn)}</h3>
+    <ul><li>Interfaces : ${Object.keys(v.interfaces).length}</li><li>Zones : ${Object.keys(v.zones).length}</li>
+    <li>Policies : ${v.policies.length}</li><li>VIP : ${Object.keys(v.vips).length}</li>
+    <li>Routes statiques : ${v.routes.length}</li><li>Address Objects : ${Object.keys(v.addresses).length}</li></ul>`;
+  }).join('');
+  w.document.write(`<html><head><title>Rapport d'audit FortiGate</title><style>
+    body{font-family:Arial,sans-serif;color:#111;max-width:900px;margin:40px auto;line-height:1.5;}
+    h1{font-size:22px;} h2{font-size:17px;margin-top:32px;border-bottom:2px solid #333;padding-bottom:6px;}
+    table{width:100%;border-collapse:collapse;margin-top:10px;} th,td{border:1px solid #ccc;padding:6px 8px;font-size:12px;}
+    th{background:#eee;text-align:left;}
+    .kpi{display:inline-block;margin:6px 14px 6px 0;padding:8px 14px;background:#f2f2f2;border-radius:6px;}
+    @media print{ button{display:none;} }
+  </style></head><body>
+  <button onclick="window.print()">Imprimer / Exporter en PDF</button>
+  <h1>Rapport d'audit — Architecture FortiGate ${STATE.global.hostname?('— '+esc(STATE.global.hostname)):''}</h1>
+  <p>Généré le ${new Date().toLocaleDateString('fr-FR')} par FortiScope. Ce rapport présente l'inventaire, les risques et recommandations issus de l'analyse automatique de la configuration.</p>
+  <h2>Synthèse</h2>
+  <div class="kpi"><b>${STATE.vdomOrder.length}</b> VDOM</div><div class="kpi"><b>${totalPol}</b> Policies</div>
+  <div class="kpi"><b>${STATE.analysis.findings.reduce((s,f)=>s+f.count,0)}</b> Findings</div>
+  <h2>Findings d'audit</h2>
+  <table><tr><th>Sévérité</th><th>Constat</th><th>Description</th><th>Occurrences</th></tr>${findingsHtml}</table>
+  <h2>Détail par VDOM</h2>${vdomHtml}
+  <h2>Recommandations générales</h2>
+  <ul>
+    <li>Traiter en priorité les policies en shadow et les règles ANY→ANY, qui représentent le risque le plus élevé.</li>
+    <li>Activer la journalisation sur toutes les règles actives pour garantir la traçabilité exigée par la PSSI / ISO 27001.</li>
+    <li>Nettoyer les objets, groupes, VIP et interfaces inutilisés afin de réduire la surface d'audit et la dette de configuration.</li>
+    <li>Appliquer un profil de sécurité (IPS, antivirus, filtrage web) sur les règles accept exposées à des zones moins fiables.</li>
+    <li>Documenter et justifier les policies désactivées ou les supprimer si elles ne sont plus nécessaires.</li>
+  </ul>
+  </body></html>`);
+  w.document.close();
+}
+
+/* =========================================================================================
+   SAMPLE CONFIG (3 VDOM demo)
+   ========================================================================================= */
+const SAMPLE_CONFIG = `config vdom
+edit root
+next
+edit Corporate
+next
+edit Datacenter
+next
+edit Campus
+next
+end
+config system global
+    set hostname "FGT-DC-CORE01"
+end
+config system interface
+    edit "port1"
+        set vdom "root"
+        set ip 41.229.10.2 255.255.255.252
+        set type physical
+        set role wan
+        set alias "WAN-ISP1"
+    next
+    edit "port2"
+        set vdom "Corporate"
+        set ip 10.10.1.1 255.255.255.0
+        set type physical
+        set role lan
+        set alias "CORP-LAN"
+    next
+    edit "port3"
+        set vdom "Corporate"
+        set ip 10.10.2.1 255.255.255.0
+        set type physical
+        set role lan
+        set alias "CORP-WIFI"
+    next
+    edit "port4"
+        set vdom "Datacenter"
+        set ip 10.20.1.1 255.255.255.0
+        set type physical
+        set role lan
+        set alias "DC-SERVERS"
+    next
+    edit "port5"
+        set vdom "Datacenter"
+        set ip 10.20.2.1 255.255.255.0
+        set type physical
+        set role dmz
+        set alias "DC-DMZ"
+    next
+    edit "port6"
+        set vdom "Campus"
+        set ip 10.30.1.1 255.255.255.0
+        set type physical
+        set role lan
+        set alias "CAMPUS-LAN"
+    next
+    edit "port4.100"
+        set vdom "Datacenter"
+        set ip 10.20.100.1 255.255.255.0
+        set interface "port4"
+        set vlanid 100
+        set role lan
+        set alias "DC-BACKUP-VLAN"
+    next
+end
+config vdom
+edit Corporate
+    config system zone
+        edit "Z-LAN"
+            set interface "port2" "port3"
+        next
+    end
+    config firewall address
+        edit "CORP-USERS-NET"
+            set subnet 10.10.1.0 255.255.255.0
+        next
+        edit "CORP-WIFI-NET"
+            set subnet 10.10.2.0 255.255.255.0
+        next
+        edit "UNUSED-OLD-SUBNET"
+            set subnet 172.16.99.0 255.255.255.0
+            set comment "legacy - a verifier"
+        next
+    end
+    config firewall service custom
+        edit "APP-METIER-TCP8443"
+            set tcp-portrange 8443
+        next
+    end
+    config firewall policy
+        edit 1
+            set name "CORP-to-DC-APP"
+            set srcintf "port2" "port3"
+            set dstintf "port4"
+            set srcaddr "CORP-USERS-NET" "CORP-WIFI-NET"
+            set dstaddr "all"
+            set action accept
+            set schedule "always"
+            set service "APP-METIER-TCP8443"
+            set logtraffic all
+            set ips-sensor "default"
+            set av-profile "default"
+        next
+        edit 2
+            set name "CORP-INTERNET"
+            set srcintf "port2" "port3"
+            set dstintf "port1"
+            set srcaddr "all"
+            set dstaddr "all"
+            set action accept
+            set schedule "always"
+            set service "ALL"
+            set nat enable
+        next
+        edit 3
+            set name "CORP-INTERNET-DUPLICATE"
+            set srcintf "port2" "port3"
+            set dstintf "port1"
+            set srcaddr "all"
+            set dstaddr "all"
+            set action accept
+            set schedule "always"
+            set service "ALL"
+            set nat enable
+        next
+        edit 4
+            set name "SHADOWED-RULE-NEVER-HIT"
+            set srcintf "port2" "port3"
+            set dstintf "port1"
+            set srcaddr "CORP-USERS-NET"
+            set dstaddr "all"
+            set action deny
+            set schedule "always"
+            set service "ALL"
+        next
+    end
+next
+edit Datacenter
+    config system zone
+        edit "Z-SRV"
+            set interface "port4"
+        next
+        edit "Z-DMZ"
+            set interface "port5"
+        next
+    end
+    config firewall address
+        edit "SRV-ERP"
+            set subnet 10.20.1.10 255.255.255.255
+        next
+        edit "SRV-WEB-DMZ"
+            set subnet 10.20.2.20 255.255.255.255
+        next
+    end
+    config firewall vip
+        edit "VIP-WEB-PORTAL"
+            set extip 41.229.10.50
+            set mappedip "10.20.2.20"
+            set extintf "port1"
+            set portforward enable
+            set protocol tcp
+            set extport 443
+            set mappedport 443
+        next
+        edit "VIP-UNUSED-LEGACY"
+            set extip 41.229.10.51
+            set mappedip "10.20.2.99"
+            set extintf "port1"
+        next
+    end
+    config firewall policy
+        edit 10
+            set name "INTERNET-to-WEBPORTAL"
+            set srcintf "port1"
+            set dstintf "port5"
+            set srcaddr "all"
+            set dstaddr "VIP-WEB-PORTAL"
+            set action accept
+            set schedule "always"
+            set service "HTTPS"
+            set logtraffic all
+            set ips-sensor "default"
+            set av-profile "default"
+            set webfilter-profile "default"
+        next
+        edit 11
+            set name "DC-to-ERP-NOLOG"
+            set srcintf "port4"
+            set dstintf "port4"
+            set srcaddr "all"
+            set dstaddr "SRV-ERP"
+            set action accept
+            set schedule "always"
+            set service "ALL"
+        next
+        edit 12
+            set name "DISABLED-OLD-MIGRATION"
+            set srcintf "port4"
+            set dstintf "port5"
+            set srcaddr "all"
+            set dstaddr "all"
+            set action accept
+            set schedule "always"
+            set service "ALL"
+            set status disable
+        next
+    end
+    config router static
+        edit 1
+            set dst 0.0.0.0 0.0.0.0
+            set gateway 41.229.10.1
+            set device "port1"
+        next
+    end
+next
+edit Campus
+    config system zone
+        edit "Z-CAMPUS"
+            set interface "port6"
+        next
+    end
+    config firewall address
+        edit "CAMPUS-NET"
+            set subnet 10.30.1.0 255.255.255.0
+        next
+    end
+    config firewall policy
+        edit 20
+            set name "CAMPUS-to-INTERNET"
+            set srcintf "port6"
+            set dstintf "port1"
+            set srcaddr "CAMPUS-NET"
+            set dstaddr "all"
+            set action accept
+            set schedule "always"
+            set service "ALL"
+            set nat enable
+            set logtraffic all
+            set webfilter-profile "default"
+        next
+    end
+next
+end
+`;
+
+/* =========================================================================================
+   INIT
+   ========================================================================================= */
+window.addEventListener('resize', ()=>{ if(STATE.cy) STATE.cy.resize(); });
+</script>
+</body>
+</html>
